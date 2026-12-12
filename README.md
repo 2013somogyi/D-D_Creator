@@ -1,10 +1,10 @@
-# 🐉 D&D Creator — Gerenciador de Personagens
+# D&D Creator — Gerenciador de Personagens
 
 Gerenciador de personagens de **Dungeons & Dragons**, mobile-first, em português, feito para jogadores iniciantes — e útil para veteranos também.
 
 > **Nota:** este repositório é a versão **React + Vite** do gerenciador, igual à versão hospedada no Muse: mesmos recursos, visual de pergaminho com HUD escuro e dourado e retratos pintados das classes, pronta para publicar na Vercel. Não há servidor nem banco de dados — cada usuário salva os personagens **no próprio aparelho** (ver “Salvamento local” abaixo).
 >
-> **Compatibilidade:** as chaves de salvamento são as mesmas da versão estática anterior (`dnd-creator-chars-v1`, `dnd-creator-dice-history-v1`, `dnd-creator-draft-v1`) e o formato dos personagens/backups é o mesmo — quem já tinha personagens salvos neste navegador/endereço continua com eles, e backups antigos podem ser importados.
+> **Compatibilidade:** as chaves de salvamento são as mesmas da versão estática anterior (`dnd-creator-chars-v1`, `dnd-creator-dice-history-v1`, `dnd-creator-draft-v1`) e o formato dos personagens/backups é o mesmo — quem já tinha personagens salvos neste navegador/endereço continua com eles, e backups antigos podem ser importados (o formato antigo de espaços `{total, used}` é migrado automaticamente para espaços por círculo, com os gastos nos menores círculos).
 
 ## Como rodar
 
@@ -24,9 +24,9 @@ npm run preview # testa a versão de produção localmente
 3. Não precisa de variáveis de ambiente, banco de dados nem login.
 4. Atenção: os dados de cada usuário ficam no navegador dele **naquele endereço**. Se trocar o domínio depois, para o usuário é um salvamento novo — oriente a exportar o backup antes e importar no endereço novo.
 
-Estrutura: `index.html` (entrada do Vite), `src/main.jsx`, `src/App.jsx` (telas), `src/data.js` (catálogos PT-BR), `src/rules.js` (motor de regras), `src/storage.js` (salvamento local e backup), `src/styles.css` (pergaminho claro + HUD escuro/dourado), `src/portraits.js` (pinturas originais embutidas como data URI: party na taverna, 13 retratos de classe e aventureiro — sem arte oficial de D&D).
+Estrutura: `index.html` (entrada do Vite), `src/main.jsx`, `src/App.jsx` (telas), `src/data.js` (raças/classes/antecedentes PT-BR), `src/catalog.js` + `src/catalog-spells.js`/`catalog-equipment.js`/`catalog-magic.js` (catálogo SRD completo, chunk lazy carregado sob demanda), `src/rules.js` (motor de regras), `src/storage.js` (salvamento local e backup), `src/styles.css` (pergaminho claro + HUD escuro/dourado), `src/portraits.js` (pinturas originais embutidas como data URI: party na taverna, 13 retratos de classe e aventureiro — sem arte oficial de D&D).
 
-## 💾 Salvamento local (importante — leia antes de publicar na Vercel)
+## Salvamento local (importante — leia antes de publicar na Vercel)
 
 Não há banco de dados, conta nem servidor guardando personagens. A Vercel só entrega os arquivos do site; **cada usuário salva os próprios dados no próprio aparelho**:
 
@@ -73,13 +73,13 @@ Não há banco de dados, conta nem servidor guardando personagens. A Vercel só 
 - **Trocar a imagem só na edição do personagem**: enviar JPG, PNG ou WebP (reduzida/comprimida automaticamente antes de salvar), ou remover para voltar à ilustração da classe.
 
 ### Biblioteca SRD (local, offline)
-- **319 magias, 237 equipamentos e 362 itens mágicos existem no SRD 5.1.** Esta cópia inclui um **subconjunto representativo e completo em PT-BR, embutido no app**: **59 magias, 49 equipamentos e 40 itens mágicos** (148 entradas), todos com descrição completa, em `data.js` (`CATALOG`). Busca, filtros e descrições funcionam localmente, sem internet e sem servidor.
+- **Catálogo SRD 5.1 completo em PT-BR: 319 magias, 237 equipamentos e 362 itens mágicos**, todos com descrição completa, em `src/catalog*.js` (chunk lazy: só baixa quando necessário, ~175 KB gzip). Busca em português e inglês, sem acento, com ranking; filtros de círculo e “só da minha classe”; lista compacta com tela de detalhe. Funciona localmente, sem servidor.
 - **Descrições carregam automaticamente** ao abrir o personagem. Não há botão “Buscar descrição na biblioteca”.
 - **Adicionar só pela Biblioteca**: não há botões “+ Item” nem “+ Magia”. Dentro da Biblioteca fica “Criar item/magia manualmente”, para suplementos e homebrew.
 - **Limite honesto do SRD**: magias e itens de suplementos pagos não estão no SRD e não estão aqui — cadastre manualmente pela Biblioteca.
 
 ### Motor de regras (o jogo conectado)
-Um único motor (`computeDerived` em `app.js`) recalcula a ficha inteira a partir de itens equipados/sintonizados, magias ativas, condições, exaustão, raça, classe, antecedente e efeitos manuais:
+Um único motor (`computeDerived` em `src/rules.js`) recalcula a ficha inteira a partir de itens equipados/sintonizados, magias ativas, condições, exaustão, raça, classe, antecedente e efeitos manuais:
 - Item que aumenta atributo entra sozinho nos atributos, salvaguardas, perícias, PV, CA, iniciativa, deslocamento, ataques e carga (ex.: Amuleto da Saúde deixa CON 19; Cinto de Força de Gigante deixa FOR 21).
 - Conjurar consome espaço, ativa o efeito e respeita concentração (dano pede teste de concentração CD 10 ou metade do dano).
 - Condições aplicam vantagem/desvantagem, deslocamento e falhas automáticas; exaustão aplica os 6 níveis.
@@ -88,10 +88,10 @@ Um único motor (`computeDerived` em `app.js`) recalcula a ficha inteira a parti
 
 ## Catálogo incluído (`data.js`)
 
-- **27 raças**, **13 classes** com **55 subclasses**, **14 origens**, **13 antecedentes**, **9 tendências** — todos com explicação para iniciantes.
+- **27 raças**, **13 classes** com **56 subclasses**, **14 origens**, **13 antecedentes**, **9 tendências** — todos com explicação para iniciantes.
 - **18 perícias** do D&D 5e, **15 condições**, 13 tipos de dano.
 - Magias iniciais por classe conjuradora, armas e ganchos de história.
-- Biblioteca SRD embutida: 59 magias, 49 equipamentos e 40 itens mágicos (subconjunto representativo; totais do SRD: 319 / 237 / 362).
+- Biblioteca SRD completa: 319 magias, 237 equipamentos e 362 itens mágicos em PT-BR, com nome original em inglês para busca bilíngue.
 
 ## Modelo de dados
 
@@ -111,7 +111,7 @@ Um personagem salvo em `localStorage` (chave `dnd-creator-chars-v1`) é um objet
   "saves": ["Força", "Constituição"],
   "attacks": [{ "name": "Machado de batalha", "damage": "1d8", "mod": "for", "type": "Cortante" }],
   "spells": [{ "name": "Bola de Fogo", "lv": 3, "school": "Evocação", "desc": "..." }],
-  "slots": { "total": 2, "used": 0 },
+  "slots": { "mode": "auto", "used": [0,0,0,0,0,0,0,0,0], "manualTotals": null },
   "items": [{ "name": "Amuleto da Saúde", "qty": 1, "weight": 0.5, "equipped": true, "attuned": true, "requiresAttunement": true, "effect": [{ "k": "attrSet", "attr": "con", "v": 19 }] }],
   "coins": { "ouro": 15, "prata": 8, "cobre": 12 },
   "conditions": ["envenenado"], "exhaustion": 0,
@@ -129,23 +129,26 @@ Os valores derivados (CA, PV máximo, modificadores, perícias, iniciativa, carg
 
 | Arquivo | Papel |
 |---|---|
-| `index.html` | Estrutura: party, escolha de criação, criação em 3 passos, edição, Biblioteca, ficha em abas, prompt de imagem |
-| `styles.css` | Visual mobile-first: pergaminho/carmesim + HUD escuro e dourado; alvos de toque com no mínimo 44 px |
-| `app.js` | Toda a lógica: CRUD, criação, aleatório (só na criação), motor de regras, ficha, Biblioteca, dados |
-| `data.js` | Catálogo: 27 raças, 13 classes / 55 subclasses, origens, antecedentes, tendências, perícias, condições e Biblioteca SRD embutida |
+| `index.html` | Entrada do Vite |
+| `src/App.jsx` | Telas: party, criação direta/guiada, edição, Biblioteca (modal), ficha em abas, prompt de imagem |
+| `src/styles.css` | Visual mobile-first: pergaminho/vinho + HUD escuro e dourado; alvos de toque com no mínimo 44 px |
+| `src/rules.js` | Motor de regras conectado, espaços por círculo, ataques virtuais, busca do catálogo |
+| `src/data.js` | 27 raças, 13 classes / 56 subclasses, origens, antecedentes, tendências, perícias, condições |
+| `src/catalog*.js` | Catálogo SRD 5.1 completo PT-BR (319/237/362), chunk lazy |
+| `src/storage.js` | Salvamento local, backup, rascunho, compressão de imagem |
 | `README.md` | Este arquivo |
 
 ## O que é simplificado em relação ao app hospedado
 
 - **Só `localStorage`**: os dados ficam neste navegador, não sincronizam entre aparelhos e não há servidor nem banco de dados.
 - **Sem geração de imagem dentro do app**: o botão “Gerar imagem” só entrega o prompt; a imagem é gerada fora do app e enviada na edição. Sem imagem enviada, o retrato é a pintura original da classe (13 retratos embutidos no app, mais a party da tela inicial), com clima por tendência.
-- **Biblioteca SRD parcial**: 59 magias, 49 equipamentos e 40 itens mágicos incluídos (o SRD completo tem 319 / 237 / 362). O restante pode ser cadastrado manualmente dentro da Biblioteca.
+- **Biblioteca SRD completa** (319 / 237 / 362) em chunk lazy; conteúdo de suplementos pagos continua fora e pode ser cadastrado manualmente.
 - **Motor de regras com efeitos conhecidos mapeados**: magias e itens fora do catálogo embutido caem no efeito manual ligado ao item ou magia.
 
 ## Roadmap
 
 - [x] Exportar/importar personagens em JSON (backup na tela inicial)
-- [ ] Ampliar a Biblioteca SRD embutida até os 319 / 237 / 362
+- [x] Biblioteca SRD completa (319 / 237 / 362) em chunk lazy
 - [ ] Fichas de NPC e monstros rápidos para o mestre
 - [ ] Modo mesa: compartilhar a party por link
 
