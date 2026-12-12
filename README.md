@@ -2,24 +2,29 @@
 
 Gerenciador de personagens de **Dungeons & Dragons**, mobile-first, em português, feito para jogadores iniciantes — e útil para veteranos também.
 
-> **Nota:** a versão hospedada no Muse é o app ao vivo. Este repositório é o **espelho portátil em código-fonte** dele: os mesmos recursos, num site estático que roda em qualquer lugar, sem build e sem servidor.
+> **Nota:** este repositório é a versão **React + Vite** do gerenciador, igual à versão hospedada no Muse: mesmos recursos, visual de game HUD escuro e dourado, pronta para publicar na Vercel. Não há servidor nem banco de dados — cada usuário salva os personagens **no próprio aparelho** (ver “Salvamento local” abaixo).
 >
-> **Estado da sincronização:** esta cópia foi re-sincronizada com o app hospedado em **2026-12-11** (após a reestruturação da Ficha, o motor de regras, a Biblioteca SRD local e o novo esquema de imagem). Se o app hospedado mudar depois disso, re-sincronize esta pasta antes de subir ao GitHub.
+> **Compatibilidade:** as chaves de salvamento são as mesmas da versão estática anterior (`dnd-creator-chars-v1`, `dnd-creator-dice-history-v1`, `dnd-creator-draft-v1`) e o formato dos personagens/backups é o mesmo — quem já tinha personagens salvos neste navegador/endereço continua com eles, e backups antigos podem ser importados.
 
-## Como abrir / rodar
+## Como rodar
 
-Não há build, dependências nem APIs pagas. Basta:
+Requer Node.js 18+.
 
 ```bash
-# opção 1 — abrir direto
-open index.html        # ou duplo clique no arquivo
-
-# opção 2 — servidor local (recomendado, evita restrições de file://)
-python3 -m http.server 8000
-# depois abra http://localhost:8000
+npm install     # instala react, react-dom, vite
+npm run dev     # desenvolvimento (http://localhost:5173)
+npm run build   # gera a versão de produção em dist/
+npm run preview # testa a versão de produção localmente
 ```
 
-Funciona no celular e no computador, **offline** depois de carregado.
+## Publicar na Vercel
+
+1. Importe este repositório na Vercel (framework **Vite** é detectado automaticamente).
+2. Build command: `npm run build` · Output directory: `dist` (padrões do Vite, não precisa mudar).
+3. Não precisa de variáveis de ambiente, banco de dados nem login.
+4. Atenção: os dados de cada usuário ficam no navegador dele **naquele endereço**. Se trocar o domínio depois, para o usuário é um salvamento novo — oriente a exportar o backup antes e importar no endereço novo.
+
+Estrutura: `index.html` (entrada do Vite), `src/main.jsx`, `src/App.jsx` (telas), `src/data.js` (catálogos PT-BR), `src/rules.js` (motor de regras), `src/storage.js` (salvamento local e backup), `src/styles.css` (HUD escuro/dourado).
 
 ## 💾 Salvamento local (importante — leia antes de publicar na Vercel)
 
