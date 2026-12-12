@@ -1,0 +1,139 @@
+# 🐉 D&D Creator — Gerenciador de Personagens
+
+Gerenciador de personagens de **Dungeons & Dragons**, mobile-first, em português, feito para jogadores iniciantes — e útil para veteranos também.
+
+> **Nota:** a versão hospedada no Muse é o app ao vivo. Este repositório é o **espelho portátil em código-fonte** dele: os mesmos recursos, num site estático que roda em qualquer lugar, sem build e sem servidor.
+>
+> **Estado da sincronização:** esta cópia foi re-sincronizada com o app hospedado em **2026-12-11** (após a reestruturação da Ficha, o motor de regras, a Biblioteca SRD local e o novo esquema de imagem). Se o app hospedado mudar depois disso, re-sincronize esta pasta antes de subir ao GitHub.
+
+## Como abrir / rodar
+
+Não há build, dependências nem APIs pagas. Basta:
+
+```bash
+# opção 1 — abrir direto
+open index.html        # ou duplo clique no arquivo
+
+# opção 2 — servidor local (recomendado, evita restrições de file://)
+python3 -m http.server 8000
+# depois abra http://localhost:8000
+```
+
+Funciona no celular e no computador, **offline**. Os personagens ficam salvos no navegador (`localStorage`, chave `dnd-creator-chars-v1`).
+
+## O que ele faz
+
+### Tela inicial
+- Só dois botões: **Criar personagem** (largura toda) e **Biblioteca**. Não há botão aleatório na tela inicial.
+- Os cartões da party mostram a **imagem do personagem no quadrado ao lado do nome**, com selo de nível sobreposto (imagem enviada pelo jogador ou ilustração da classe).
+
+### Criação — duas formas
+- **Criar personagem** (direto): só os campos e os dados — raça, origem, classe, subclasse, antecedente, tendência e atributos, tudo por lista suspensa, sem explicações de iniciante.
+- **Criar meu primeiro personagem** (guiado): criação em 3 passos com um cartão explicando cada escolha em linguagem simples — o que é, o que você ganha e como é jogar.
+- **Personagem aleatório só existe na criação**: sorteia um herói completo no rascunho para revisar e salvar. Não existe na tela inicial nem na edição.
+
+### Ficha (HUD de jogo, compacta — ~1,6 telas)
+- **Imagem limpa**: só o retrato, sem botão “Gerar imagem”, sem selo “Imagem personalizada” e sem selo de tendência (“Luz heroica”).
+- PV com barra, nível/XP, descansos curto e longo, bônus de proficiência, sentidos passivos (Percepção, Investigação, Intuição).
+- 6 atributos com a salvaguarda embutida em cada um, e as **18 perícias** em grade, tudo rolável com um toque (vantagem/desvantagem).
+- Condições e exaustão, efeitos aplicados e avisos.
+- **Tudo que é exclusivo de combate fica na aba Ataques**, não na Ficha.
+
+### Ataques (HUD escuro e dourado)
+- CA, iniciativa rolável, deslocamento, dano/cura **por tipo de dano**, PV temporários, concentração e testes contra a morte.
+- Ataques com rolagem de acerto e dano (com crítico), magias com CD, espaços como orbes e grimório com descrição completa.
+
+### Dados
+- Rolador gamificado: d4 a d100, expressões como `2d6+3` e `1d20+5`, vantagem/desvantagem, total em losango (dourado no crítico) e histórico.
+
+### Mochila (HUD escuro e dourado)
+- Moedas em discos, carga segmentada, sintonização (máx. 3), itens com equipar/sintonizar. Equipar aplica o efeito do item na ficha.
+
+### História
+- Guia “Entenda seu personagem” + história/notas com salvamento automático.
+
+### Imagem — novo esquema
+- **“Gerar imagem” não gera nada dentro do app**: só mostra um **prompt já estruturado** (em inglês, recomendado, ou português) para copiar e gerar a imagem onde o jogador quiser.
+- **Trocar a imagem só na edição do personagem**: enviar JPG, PNG ou WebP (até ~1,5 MB), ou remover para voltar à ilustração da classe.
+
+### Biblioteca SRD (local, offline)
+- **319 magias, 237 equipamentos e 362 itens mágicos existem no SRD 5.1.** Esta cópia inclui um **subconjunto representativo e completo em PT-BR, embutido no app**: **59 magias, 49 equipamentos e 40 itens mágicos** (148 entradas), todos com descrição completa, em `data.js` (`CATALOG`). Busca, filtros e descrições funcionam localmente, sem internet e sem servidor.
+- **Descrições carregam automaticamente** ao abrir o personagem. Não há botão “Buscar descrição na biblioteca”.
+- **Adicionar só pela Biblioteca**: não há botões “+ Item” nem “+ Magia”. Dentro da Biblioteca fica “Criar item/magia manualmente”, para suplementos e homebrew.
+- **Limite honesto do SRD**: magias e itens de suplementos pagos não estão no SRD e não estão aqui — cadastre manualmente pela Biblioteca.
+
+### Motor de regras (o jogo conectado)
+Um único motor (`computeDerived` em `app.js`) recalcula a ficha inteira a partir de itens equipados/sintonizados, magias ativas, condições, exaustão, raça, classe, antecedente e efeitos manuais:
+- Item que aumenta atributo entra sozinho nos atributos, salvaguardas, perícias, PV, CA, iniciativa, deslocamento, ataques e carga (ex.: Amuleto da Saúde deixa CON 19; Cinto de Força de Gigante deixa FOR 21).
+- Conjurar consome espaço, ativa o efeito e respeita concentração (dano pede teste de concentração CD 10 ou metade do dano).
+- Condições aplicam vantagem/desvantagem, deslocamento e falhas automáticas; exaustão aplica os 6 níveis.
+- Dano por tipo respeita resistência (metade), imunidade (0) e vulnerabilidade (dobro).
+- O que a regra deixa à escolha do jogador (tipo de energia, talento, fúria, homebrew) pode ser cadastrado como **efeito manual**, inclusive ligado a um item ou magia. A ficha lista todos os efeitos aplicados e avisos (sobrecarga, sintonização acima de 3).
+
+## Catálogo incluído (`data.js`)
+
+- **27 raças**, **13 classes** com **55 subclasses**, **14 origens**, **13 antecedentes**, **9 tendências** — todos com explicação para iniciantes.
+- **18 perícias** do D&D 5e, **15 condições**, 13 tipos de dano.
+- Magias iniciais por classe conjuradora, armas e ganchos de história.
+- Biblioteca SRD embutida: 59 magias, 49 equipamentos e 40 itens mágicos (subconjunto representativo; totais do SRD: 319 / 237 / 362).
+
+## Modelo de dados
+
+Um personagem salvo em `localStorage` (chave `dnd-creator-chars-v1`) é um objeto JSON, por exemplo:
+
+```json
+{
+  "id": "c...",
+  "name": "Thamior Sombrio",
+  "raceId": "elfo", "originId": "floresta", "classId": "barbaro",
+  "subclass": "Caminho do Berserker",
+  "backgroundId": "forasteiro", "alignment": "CM",
+  "level": 1, "xp": 0,
+  "attrs": { "for": 16, "des": 14, "con": 15, "int": 10, "sab": 12, "car": 8 },
+  "hp": 13, "maxHp": 13, "baseMaxHp": 13, "tempHp": 0,
+  "skills": { "Atletismo": { "prof": true, "exp": false } },
+  "saves": ["Força", "Constituição"],
+  "attacks": [{ "name": "Machado de batalha", "damage": "1d8", "mod": "for", "type": "Cortante" }],
+  "spells": [{ "name": "Bola de Fogo", "lv": 3, "school": "Evocação", "desc": "..." }],
+  "slots": { "total": 2, "used": 0 },
+  "items": [{ "name": "Amuleto da Saúde", "qty": 1, "weight": 0.5, "equipped": true, "attuned": true, "requiresAttunement": true, "effect": [{ "k": "attrSet", "attr": "con", "v": 19 }] }],
+  "coins": { "ouro": 15, "prata": 8, "cobre": 12 },
+  "conditions": ["envenenado"], "exhaustion": 0,
+  "activeSpells": ["Bênção"], "concentrating": null,
+  "manualEffects": [{ "name": "Fúria", "effects": [{ "k": "damageBonus", "v": 2 }], "linkedTo": null }],
+  "image": null,
+  "story": "Procura alguém que desapareceu...",
+  "deathSaves": { "ok": 0, "fail": 0 }
+}
+```
+
+Os valores derivados (CA, PV máximo, modificadores, perícias, iniciativa, carga, CD de magia) **não são salvos**: são recalculados pelo motor de regras a cada abertura, a partir dos dados acima.
+
+## Arquivos
+
+| Arquivo | Papel |
+|---|---|
+| `index.html` | Estrutura: party, escolha de criação, criação em 3 passos, edição, Biblioteca, ficha em abas, prompt de imagem |
+| `styles.css` | Visual mobile-first: pergaminho/carmesim + HUD escuro e dourado; alvos de toque com no mínimo 44 px |
+| `app.js` | Toda a lógica: CRUD, criação, aleatório (só na criação), motor de regras, ficha, Biblioteca, dados |
+| `data.js` | Catálogo: 27 raças, 13 classes / 55 subclasses, origens, antecedentes, tendências, perícias, condições e Biblioteca SRD embutida |
+| `README.md` | Este arquivo |
+
+## O que é simplificado em relação ao app hospedado
+
+- **Só `localStorage`**: os dados ficam neste navegador, não sincronizam entre aparelhos e não há servidor nem banco de dados.
+- **Sem geração de imagem**: o botão “Gerar imagem” só entrega o prompt; a imagem é gerada fora do app e enviada na edição. Sem imagem enviada, o retrato é um emblema estilizado em CSS (ícone da classe + clima por tendência), não um retrato gerado por imagem.
+- **Biblioteca SRD parcial**: 59 magias, 49 equipamentos e 40 itens mágicos incluídos (o SRD completo tem 319 / 237 / 362). O restante pode ser cadastrado manualmente dentro da Biblioteca.
+- **Motor de regras com efeitos conhecidos mapeados**: magias e itens fora do catálogo embutido caem no efeito manual ligado ao item ou magia.
+- **Sem exportar/importar JSON** (ainda — está no roadmap).
+
+## Roadmap
+
+- [ ] Exportar/importar personagens em JSON
+- [ ] Ampliar a Biblioteca SRD embutida até os 319 / 237 / 362
+- [ ] Fichas de NPC e monstros rápidos para o mestre
+- [ ] Modo mesa: compartilhar a party por link
+
+## Licença
+
+Conteúdo original do projeto. Dungeons & Dragons é marca da Wizards of the Coast; este projeto não usa arte, texto ou material oficial da WotC. O conteúdo SRD usado na Biblioteca é o System Reference Document 5.1, sob a Open Game License.
