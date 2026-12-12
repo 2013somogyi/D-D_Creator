@@ -7,6 +7,7 @@ import {
   buildCharacter, autoFillCharacter, parseExpr, doRoll, d20Roll,
   addCatalogToChar, addManualToChar,
 } from './rules.js';
+import { HERO_PARTY, portraitFor } from './portraits.js';
 import {
   KEY, HKEY, onStorageWarning, loadChars, loadHistory, saveChars, saveHistory,
   readDrafts, writeDrafts, makeBackup, parseBackup, mergeImported, compressImageFile,
@@ -16,44 +17,48 @@ const XP_NEXT = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 850
 const clone = o => JSON.parse(JSON.stringify(o));
 const sign = n => (n >= 0 ? '+' + n : '' + n);
 
-function Portrait({ c }) {
-  const cls = findClass(c.classId), race = findRace(c.raceId);
-  if (c.image) return (
-    <div className="portrait">
-      <div className="pimg"><img src={c.image} alt={'Retrato de ' + c.name} /></div>
-      <div className="pname">{c.name || 'Sem nome'}</div>
-      <div className="psub">{race.name} {cls.name} · {c.subclass || ''}</div>
-    </div>
-  );
+function Portrait({ c, preview }) {
+  const cls = c.classId ? findClass(c.classId) : null, race = findRace(c.raceId);
+  const identity = [race.name, cls ? cls.name : 'classe a escolher', c.subclass].filter(Boolean).join(' · ');
   return (
-    <div className={'portrait ' + moodOf(c)}>
-      <div className="face">{cls.icon}</div>
-      <div className="pname">{c.name || 'Sem nome'}</div>
-      <div className="psub">{race.name} {cls.name} · {c.subclass || ''}</div>
+    <div className={'portrait ' + moodOf(c) + (preview ? ' preview' : '')}>
+      <img src={portraitFor(c)} alt={'Retrato de ' + (c.name || (cls ? cls.name : 'aventureiro'))} />
+      <div className="p-shade" />
+      <div className="p-text">
+        <div className="pname">{c.name || 'Seu herói'}</div>
+        <div className="psub">{identity}</div>
+      </div>
     </div>
   );
 }
 function Thumb({ c }) {
-  const cls = findClass(c.classId);
   return (
-    <div className={'thumb ' + moodOf(c)}>
-      {c.image ? <img src={c.image} alt="" /> : cls.icon}
-      <span className="lv">Nv {c.level}</span>
+    <div className="thumb">
+      <img src={portraitFor(c)} alt="" />
+      <span className="lv">Nível {c.level}</span>
     </div>
   );
 }
-function Guide({ title, desc, play, extra }) {
+function Guide({ title, tagline, desc, gains, play, combines, image, extra }) {
   return (
-    <div className="guide"><b>{title}</b> — {desc}<br />
-      <span className="small">Como é jogar: {play}</span>{extra}
+    <div className="guide">
+      <div className="gtitle">{title}</div>
+      {tagline && <div className="gtag">{tagline}</div>}
+      <div>{desc}</div>
+      {gains && <p className="gsec">✨ <b>Na prática, você ganha:</b> {gains}</p>}
+      {play && <p className="gsec"><b>Como é jogar:</b> {play}</p>}
+      {combines && <p className="gsec"><b>Combina com:</b> {combines}</p>}
+      {image && <p className="gsec"><b>Na imagem:</b> {image}</p>}
+      {extra}
     </div>
   );
 }
-function Select({ label, value, onChange, items, valueKey = 'id', labelKey = 'name' }) {
+function Select({ label, value, onChange, items, valueKey = 'id', labelKey = 'name', placeholder, disabled }) {
   return (
     <>
       <label>{label}</label>
-      <select value={value} onChange={e => onChange(e.target.value)}>
+      <select value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
+        {placeholder && <option value="">{placeholder}</option>}
         {items.map(i => <option key={i[valueKey]} value={i[valueKey]}>{i[labelKey]}</option>)}
       </select>
     </>
@@ -63,11 +68,13 @@ function RollResult({ roll }) {
   if (!roll) return null;
   return (
     <div className={'result' + (roll.crit ? ' crit' : '')} role="status">
-      <span className="diamond">{roll.total}</span> {roll.label}
-      {roll.detail ? <span> — {roll.detail}</span> : null}
-      {roll.crit ? <b> 🎉 CRÍTICO!</b> : null}
+      <span className="diamond">{roll.total}</span>
+      <span>{roll.label}{roll.detail ? ' — ' + roll.detail : ''}{roll.crit ? <b> CRÍTICO!</b> : null}</span>
     </div>
   );
+}
+function Rule({ children }) {
+  return <div className="rule"><span className="diamond-dot" />{children}<span className="diamond-dot" /></div>;
 }
 
 export default function App() {
@@ -82,7 +89,8 @@ export default function App() {
   const [autoFilled, setAutoFilled] = useState(0);
   const [backupStatus, setBackupStatus] = useState('');
   const [partySearch, setPartySearch] = useState('');
-  const [partySort, setPartySort] = useState('nome');
+  const [partySort, setPartySort] = useState('recentes');
+  const [showDice, setShowDice] = useState(false);
   const backupRef = useRef(null);
   const charsRef = useRef(chars); charsRef.current = chars;
   const historyRef = useRef(history); historyRef.current = history;
@@ -196,17 +204,21 @@ export default function App() {
         <label>Expressão (ex.: 2d6+3, 1d20+5)</label>
         <input type="text" value={expr} onChange={e => setExpr(e.target.value)} placeholder="1d20" />
         <div className="btnrow">
-          <button className="btn gold" onClick={() => rollExpr()}>Rolar</button>
-          <button className="btn ghost small" onClick={() => setAdv('vantagem')}>Vantagem</button>
-          <button className="btn ghost small" onClick={() => setAdv('desvantagem')}>Desvantagem</button>
-          <button className="btn ghost small" onClick={() => setAdv('normal')}>Normal</button>
+          <button className="btn gold" onClick={() => rollExpr()}>🎲 Rolar</button>
+        </div>
+        <div className="adv-row" style={{ marginTop: 12 }}>
+          <span className="adv-toggle" role="group" aria-label="Vantagem ou desvantagem">
+            <button className={adv === 'desvantagem' ? 'on' : ''} onClick={() => setAdv('desvantagem')}>DESV.</button>
+            <button className={adv === 'normal' ? 'on' : ''} onClick={() => setAdv('normal')}>NORMAL</button>
+            <button className={adv === 'vantagem' ? 'on' : ''} onClick={() => setAdv('vantagem')}>VANT.</button>
+          </span>
         </div>
         <p className="small">Modo atual: <b>{adv}</b>{der && (der.attAdv || der.attDis || der.checkDis) ? ' · Condições ativas podem impor vantagem/desvantagem nas rolagens.' : ''}</p>
         <RollResult roll={roll} />
         <h3>Histórico</h3>
         <ul className="history">
-          {history.slice(0, 20).map((h, i) => <li key={i}>🎲 {h}</li>)}
-          {!history.length && <li>Nenhuma rolagem ainda.</li>}
+          {history.slice(0, 20).map((h, i) => <li key={i}><span className="hmedal">🎲</span><span>{h}</span></li>)}
+          {!history.length && <li><span className="hmedal">🎲</span><span>Nenhuma rolagem ainda.</span></li>}
         </ul>
         <button className="btn ghost small" onClick={() => setHistory([])}>Limpar histórico</button>
       </div>
@@ -216,71 +228,94 @@ export default function App() {
   /* ---------- tela inicial / party ---------- */
   function Home() {
     const q = norm(partySearch);
-    let list = chars.filter(c => !q || norm(c.name).includes(q) || norm(findRace(c.raceId).name).includes(q) || norm(findClass(c.classId).name).includes(q));
-    list = [...list].sort((a, b) => partySort === 'nivel' ? b.level - a.level : partySort === 'classe' ? findClass(a.classId).name.localeCompare(findClass(b.classId).name) : a.name.localeCompare(b.name));
+    let list = chars.map((c, i) => ({ c, i })).filter(({ c }) => !q || norm(c.name).includes(q) || norm(findRace(c.raceId).name).includes(q) || norm(findClass(c.classId).name).includes(q));
+    list = [...list].sort((a, b) => partySort === 'nivel' ? b.c.level - a.c.level
+      : partySort === 'classe' ? findClass(a.c.classId).name.localeCompare(findClass(b.c.classId).name)
+      : partySort === 'nome' ? a.c.name.localeCompare(b.c.name)
+      : b.i - a.i).map(({ c }) => c);
+    const n = chars.length;
     return (
       <>
-        <section className="card">
-          <h2>Sua party</h2>
-          <p className="muted">Os personagens ficam salvos <b>neste navegador, neste aparelho</b>, neste endereço do site. Toque num cartão para abrir a ficha.</p>
-          <div className="btnrow">
-            <button className="btn block" onClick={() => setView('choice')}>＋ Criar personagem</button>
-            <button className="btn gold block" onClick={() => openLibrary(null, 'list')}>📖 Biblioteca</button>
+        <section className="hero">
+          <img src={HERO_PARTY} alt="Party de aventureiros ao redor de uma mesa de taverna" />
+          <div className="hero-shade" />
+          <div className="hero-text">
+            <h2>Sua Party</h2>
+            <p>{n === 0 ? 'Nenhum aventureiro ainda — crie o primeiro e comece a jornada.'
+              : n === 1 ? '1 aventureiro pronto para a próxima sessão.'
+              : n + ' aventureiros prontos para a próxima sessão.'}</p>
           </div>
-          <p className="small">A Biblioteca tem {CATALOG.spells.length} magias, {CATALOG.equipment.length} equipamentos e {CATALOG.magicItems.length} itens mágicos do SRD, com descrição completa em português — busca local, sem internet. O total do SRD é 319 magias, 237 equipamentos e 362 itens mágicos; o restante pode ser cadastrado manualmente dentro da Biblioteca.</p>
-          {chars.length > 0 && (
-            <div className="searchrow">
-              <input type="text" placeholder="Buscar personagem, raça ou classe..." value={partySearch} onChange={e => setPartySearch(e.target.value)} />
-              <select value={partySort} onChange={e => setPartySort(e.target.value)} aria-label="Ordenar">
-                <option value="nome">Ordenar: nome</option>
-                <option value="nivel">Ordenar: nível</option>
-                <option value="classe">Ordenar: classe</option>
-              </select>
-            </div>
-          )}
-          {!chars.length && <div className="guide">Nenhum personagem ainda. Crie o primeiro!</div>}
-          {chars.length > 0 && !list.length && <div className="guide">Nenhum personagem encontrado nessa busca.</div>}
         </section>
+        <div className="home-actions">
+          <button className="btn block" onClick={() => setView('choice')}>＋ Criar personagem</button>
+          <button className="btn parchment block" onClick={() => openLibrary(null, 'list')}>📖 Biblioteca: magias e itens com descrição</button>
+        </div>
+        <p className="small lib-note">A Biblioteca tem {CATALOG.spells.length} magias, {CATALOG.equipment.length} equipamentos e {CATALOG.magicItems.length} itens mágicos do SRD, com descrição completa em português — busca local, sem internet. O total do SRD é 319 magias, 237 equipamentos e 362 itens mágicos; o restante pode ser cadastrado manualmente dentro da Biblioteca.</p>
+        {chars.length > 0 && (
+          <div className="searchrow">
+            <input type="text" placeholder="Buscar por nome, raça ou classe..." value={partySearch} onChange={e => setPartySearch(e.target.value)} />
+            <select value={partySort} onChange={e => setPartySort(e.target.value)} aria-label="Ordenar">
+              <option value="recentes">Recentes</option>
+              <option value="nome">Nome</option>
+              <option value="nivel">Nível</option>
+              <option value="classe">Classe</option>
+            </select>
+          </div>
+        )}
+        {!chars.length && <div className="empty-note">Sua mesa está vazia. Toque em “Criar personagem” — se for o seu primeiro, a criação guiada explica cada escolha.</div>}
+        {chars.length > 0 && !list.length && <div className="empty-note">Nenhum personagem encontrado nessa busca.</div>}
         <div className="chargrid">
           {list.map(c => {
             const d2 = computeDerived(c);
             const pct = Math.max(0, Math.min(100, Math.round(100 * (c.hp ?? 0) / Math.max(1, d2.maxHp))));
+            const identity = [findRace(c.raceId).name, findClass(c.classId).name, c.subclass, findOrigin(c.originId).name].filter(Boolean).join(' · ');
             return (
-              <div className="card charcard" key={c.id} onClick={() => openSheet(c.id)}>
+              <article className="charcard" key={c.id} onClick={() => openSheet(c.id)}>
                 <div className="row">
                   <Thumb c={c} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <b>{c.name}</b> <span className="badge">Nv {c.level}</span><br />
-                    <span className="small">{findRace(c.raceId).name} {findClass(c.classId).name} · {c.subclass || ''}</span><br />
-                    <span className="small">PV {c.hp}/{d2.maxHp} · CA {d2.ac} · XP {c.xp}</span>
-                    <div className={'hpbar' + (pct < 30 ? ' low' : '')}><i style={{ width: pct + '%' }} /></div>
+                  <div className="cinfo">
+                    <div className="cname">{c.name}</div>
+                    <div className="csub">{identity}</div>
+                    <div className="hp-line">
+                      <span className="heart">♥</span><span>{c.hp}/{d2.maxHp}</span>
+                      <div className={'hpbar' + (pct < 30 ? ' low' : '')}><i style={{ width: pct + '%' }} /></div>
+                    </div>
+                    <div className="pills">
+                      <span className="pill">CA <b>{d2.ac}</b></span>
+                      <span className="pill">Iniciativa <b>{sign(d2.init)}</b></span>
+                      <span className="pill">Percepção passiva <b>{d2.passive['Percepção']}</b></span>
+                    </div>
                   </div>
                 </div>
-                <div className="btnrow">
-                  <button className="btn small" onClick={e => { e.stopPropagation(); openSheet(c.id); }}>Abrir ficha</button>
+                <div className="cfoot">
                   <button className="btn ghost small" onClick={e => { e.stopPropagation(); duplicateChar(c.id); }}>Duplicar</button>
                   <button className="btn ghost small" onClick={e => { e.stopPropagation(); deleteChar(c.id); }}>Excluir</button>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
-        <section className="card">
-          <h2>💾 Seus dados e backup</h2>
-          <p>Tudo fica salvo <b>neste navegador e neste aparelho</b>, no endereço em que você abriu o site (por exemplo, o link da Vercel). Não há conta, servidor nem banco de dados: <b>não sincroniza</b> com outro celular, computador ou navegador, e abrir por outro endereço é como começar do zero.</p>
-          <p className="small">Se você limpar os dados do navegador, trocar de aparelho ou de navegador, os personagens somem daqui. Por isso, exporte um backup de vez em quando — é esse arquivo que guarda e transfere seus personagens.</p>
+        <section className="card backup-card">
+          <h2>Seus dados e backup</h2>
+          <p className="small">Tudo fica salvo <b>neste navegador e neste aparelho</b>, no endereço em que você abriu o site (por exemplo, o link da Vercel). Não há conta, servidor nem banco de dados: <b>não sincroniza</b> com outro celular, computador ou navegador, e abrir por outro endereço é como começar do zero. Se você limpar os dados do navegador, os personagens somem daqui — exporte um backup de vez em quando.</p>
           <div className="btnrow">
-            <button className="btn gold" onClick={exportBackup}>⬇ Exportar backup (JSON)</button>
-            <button className="btn ghost" onClick={() => backupRef.current && backupRef.current.click()}>⬆ Importar backup</button>
+            <button className="btn gold small" onClick={exportBackup}>⬇ Exportar backup (JSON)</button>
+            <button className="btn ghost small" onClick={() => backupRef.current && backupRef.current.click()}>⬆ Importar backup</button>
           </div>
           <input ref={backupRef} type="file" accept="application/json,.json" style={{ display: 'none' }}
             onChange={e => { importBackup(e.target.files[0]); e.target.value = ''; }} />
           {backupStatus && <p className="small">{backupStatus}</p>}
         </section>
-        <section className="card">
-          <h2>🎲 Rolador de dados</h2>
-          {DiceBox()}
-        </section>
+        <button className="dice-fab" aria-label="Abrir rolador de dados" onClick={() => setShowDice(true)}>🎲</button>
+        {showDice && (
+          <div className="sheet-overlay" onClick={() => setShowDice(false)}>
+            <div className="sheet-panel" onClick={e => e.stopPropagation()}>
+              <h2>Rolador de dados</h2>
+              {DiceBox()}
+              <div className="btnrow"><button className="btn ghost" onClick={() => setShowDice(false)}>Fechar</button></div>
+            </div>
+          </div>
+        )}
       </>
     );
   }
@@ -291,11 +326,11 @@ export default function App() {
   const [createStep, setCreateStep] = useState(1);
   const [form, setForm] = useState(() => {
     const dr = readDrafts().create || {};
-    const classId = dr.classId || 'guerreiro';
+    const classId = dr.classId || '';
     return {
-      name: dr.name || '', raceId: dr.raceId || 'humano', originId: dr.originId || 'vilarejo',
+      name: dr.name || '', playerName: dr.playerName || '', raceId: dr.raceId || 'humano', originId: dr.originId || 'vilarejo',
       backgroundId: dr.backgroundId || 'heroi', alignment: dr.alignment || 'NB',
-      classId, subclass: dr.subclass || findClass(classId).subclasses[0]?.name || '',
+      classId, subclass: classId ? (dr.subclass || findClass(classId).subclasses[0]?.name || '') : '',
       story: dr.story || '', attrs: { ...defaultAttrs, ...(dr.attrs || {}) },
     };
   });
@@ -309,7 +344,7 @@ export default function App() {
   function setFormField(k, v) {
     setForm(prev => {
       const next = { ...prev, [k]: v };
-      if (k === 'classId') next.subclass = findClass(v).subclasses[0]?.name || '';
+      if (k === 'classId') next.subclass = v ? (findClass(v).subclasses[0]?.name || '') : '';
       return next;
     });
   }
@@ -336,7 +371,7 @@ export default function App() {
     orderedKeys(cls.id).forEach((k, i) => attrs[k] = rolls[i]);
     const name = pick(race.names);
     setForm({
-      name, raceId: race.id, originId: pick(DATA.origins).id,
+      name, playerName: form.playerName || '', raceId: race.id, originId: pick(DATA.origins).id,
       backgroundId: pick(DATA.backgrounds).id, alignment: pick(DATA.alignments).id,
       classId: cls.id, subclass: sub.name, story: pick(DATA.storyHooks), attrs,
     });
@@ -345,94 +380,127 @@ export default function App() {
   }
   function saveCharacter() {
     if (!form.name.trim()) { alert('Dê um nome ao personagem — ou use “Sugerir nome pela raça”.'); return; }
+    if (!form.classId) { alert('Escolha uma classe no passo 2 — é ela que define como você luta e usa magia.'); setCreateStep(2); return; }
     const char = buildCharacter({ ...form, name: form.name.trim() });
     setChars(prev => [...prev, char]);
     clearCreateDraft();
-    setForm({ name: '', raceId: 'humano', originId: 'vilarejo', backgroundId: 'heroi', alignment: 'NB', classId: 'guerreiro', subclass: findClass('guerreiro').subclasses[0]?.name || '', story: '', attrs: { ...defaultAttrs } });
+    setForm({ name: '', playerName: '', raceId: 'humano', originId: 'vilarejo', backgroundId: 'heroi', alignment: 'NB', classId: '', subclass: '', story: '', attrs: { ...defaultAttrs } });
     setView('list');
   }
   function Create() {
     const guided = createMode === 'guided';
     const race = findRace(form.raceId), org = findOrigin(form.originId), bg = findBg(form.backgroundId),
-      al = findAlign(form.alignment), cls = findClass(form.classId);
-    const sub = cls.subclasses.find(s => s.name === form.subclass) || cls.subclasses[0];
+      al = findAlign(form.alignment), cls = form.classId ? findClass(form.classId) : null;
+    const sub = cls ? (cls.subclasses.find(x => x.name === form.subclass) || cls.subclasses[0]) : null;
     return (
-      <section className="card">
-        <h2>{guided ? 'Criar meu primeiro personagem' : 'Criar personagem'}</h2>
-        <div className="steps">
-          {['1 · Origem', '2 · Classe', '3 · Atributos'].map((l, i) => (
-            <span key={l} className={createStep === i + 1 ? 'on' : ''}>{l}</span>
-          ))}
+      <>
+        <div className="screen-head">
+          <button className="back-circle" aria-label="Voltar" onClick={() => setView('choice')}>←</button>
+          <div>
+            <h2>{guided ? 'Criar meu primeiro personagem' : 'Novo personagem'}</h2>
+            <div className="sub">{guided ? 'Novo no D&D? Comece por aqui — cada escolha é explicada.' : 'Direto, sem explicações de iniciante. Só os campos e os dados.'}</div>
+          </div>
         </div>
-        <div className="progress"><i style={{ width: createStep * 33 + '%' }} /></div>
-        <p className="small">Passo {createStep} de 3</p>
-        {guided
-          ? <p className="guide"><b>Novo no D&amp;D? Comece por aqui.</b> Cada escolha abaixo tem um cartão explicando o que é, o que você ganha e como é jogar.</p>
-          : <p className="small">Modo direto: sem explicações de iniciante, só os campos e os dados.</p>}
-        {draftRecovered && <p className="small">↩️ Rascunho recuperado deste navegador — continue de onde parou, ou cancele para descartar.</p>}
-        {createStep === 1 && (
-          <div>
-            <label>Nome do personagem</label>
-            <input type="text" value={form.name} placeholder="Ex.: Thamior Sombrio" onChange={e => setFormField('name', e.target.value)} />
-            <div className="btnrow"><button className="btn ghost small" onClick={() => setFormField('name', pick(race.names))}>Sugerir nome pela raça</button></div>
-            <Select label="Raça" value={form.raceId} onChange={v => setFormField('raceId', v)} items={DATA.races} />
-            {guided && <Guide title={race.name} desc={race.desc} play={race.play} extra={<><br />{race.traits.map(t => <span className="tag" key={t}>{t}</span>)}<br /><span className="small">Bônus: {race.bonus} · Deslocamento: {race.speed} m · Tamanho: {race.size}</span></>} />}
-            <Select label="Origem" value={form.originId} onChange={v => setFormField('originId', v)} items={DATA.origins} />
-            {guided && <Guide title={org.name} desc={org.desc} play={org.play} />}
-            <Select label="Antecedente" value={form.backgroundId} onChange={v => setFormField('backgroundId', v)} items={DATA.backgrounds} />
-            {guided && <Guide title={bg.name} desc={bg.desc} play={bg.play} extra={<><br /><span className="small">Perícias: {bg.skills.join(', ')} · Equipamento inicial: {bg.gear}</span></>} />}
-            <Select label="Tendência (alinhamento)" value={form.alignment} onChange={v => setFormField('alignment', v)} items={DATA.alignments} />
-            {guided && <Guide title={al.name} desc={al.desc} play={al.play} />}
-            <div className="btnrow"><button className="btn block" onClick={() => setCreateStep(2)}>Continuar →</button></div>
+        <div className="home-actions">
+          <button className="btn parchment block" onClick={randomCharacter}>🎲 Personagem aleatório</button>
+        </div>
+        <Portrait preview c={{ ...form, level: 1, image: null }} />
+        <p className="small" style={{ textAlign: 'center' }}>{cls
+          ? 'Retrato pintado da classe ' + cls.name + (form.alignment.endsWith('M') ? ', com clima sombrio pela tendência.' : form.alignment.endsWith('B') ? ', com luz heroica pela tendência.' : '.') + ' Depois de criado, você pode enviar sua própria imagem na edição.'
+          : 'Escolha uma classe no passo 2 e o retrato pintado dela aparece aqui.'}</p>
+        <section className="card">
+          <div className="steps">
+            {['1 · Origem', '2 · Classe', '3 · Atributos'].map((l, i) => (
+              <span key={l} className={createStep === i + 1 ? 'on' : ''}>{l}</span>
+            ))}
           </div>
-        )}
-        {createStep === 2 && (
-          <div>
-            <Select label="Classe" value={form.classId} onChange={v => setFormField('classId', v)} items={DATA.classes} />
-            {guided && <Guide title={cls.name} desc={cls.desc} play={cls.play} extra={<><br /><span className="small">Dado de vida: d{cls.die} · Atributo principal: {cls.primary} · Salvaguardas: {cls.saves.join(', ')}</span></>} />}
-            <Select label="Subclasse" value={form.subclass} onChange={v => setFormField('subclass', v)} items={cls.subclasses} valueKey="name" />
-            {guided && sub && <Guide title={sub.name} desc={sub.desc} play="É o seu estilo dentro da classe." extra={<><br /><span className="small">Desbloqueia no nível {sub.unlock}.</span></>} />}
-            {sub && <p className="small">Desbloqueia no nível {sub.unlock}. Antes disso, você joga com a classe base — sem problema para iniciantes.</p>}
-            <div className="btnrow">
-              <button className="btn ghost" onClick={() => setCreateStep(1)}>← Voltar</button>
-              <button className="btn" onClick={() => setCreateStep(3)}>Continuar →</button>
+          <div className="progress"><i style={{ width: createStep * 33 + '%' }} /></div>
+          <p className="small">Passo {createStep} de 3</p>
+          {draftRecovered && <p className="small">↩️ Rascunho recuperado deste navegador — continue de onde parou, ou cancele para descartar.</p>}
+          {createStep === 1 && (
+            <div>
+              <label>Nome do personagem *</label>
+              <input type="text" value={form.name} placeholder="Ex.: Lyra Ventania" onChange={e => setFormField('name', e.target.value)} />
+              <div className="btnrow"><button className="btn ghost small" onClick={() => setFormField('name', pick(race.names))}>Sugerir nome pela raça</button></div>
+              <Select label="Raça / espécie" value={form.raceId} onChange={v => setFormField('raceId', v)} items={DATA.races} />
+              {guided && <Guide title={race.name} tagline={race.bonus} desc={race.desc}
+                gains={race.traits.join(' · ') + ' · Deslocamento ' + race.speed + ' m · Tamanho ' + race.size}
+                play={race.play} combines="qualquer classe — a raça muda o corpo e os sentidos, a classe muda o ofício."
+                image={'o retrato mostra a classe; a raça aparece no nome e na identidade da ficha (' + race.name + ').'} />}
+              <Select label="Origem" value={form.originId} onChange={v => setFormField('originId', v)} items={DATA.origins} />
+              {guided && <Guide title={org.name} desc={org.desc} play={org.play}
+                gains="um passado e um lugar no mundo para o mestre usar nas histórias."
+                combines="a raça e o antecedente que você escolher — é de onde você veio."
+                image="o clima da origem entra no prompt de imagem da edição." />}
+              <Select label="Antecedente" value={form.backgroundId} onChange={v => setFormField('backgroundId', v)} items={DATA.backgrounds} />
+              {guided && <Guide title={bg.name} desc={bg.desc} play={bg.play}
+                gains={'perícias ' + bg.skills.join(' e ') + ' · equipamento inicial: ' + bg.gear}
+                combines="qualquer classe — é o que você fazia antes de virar aventureiro."
+                image="o antecedente entra no prompt de imagem da edição." />}
+              <Select label="Tendência" value={form.alignment} onChange={v => setFormField('alignment', v)} items={DATA.alignments} />
+              {guided && <Guide title={al.name} desc={al.desc} play={al.play}
+                gains="um norte para interpretar: como seu personagem age quando ninguém está olhando."
+                combines="o grupo da mesa — tendências muito opostas geram atrito divertido."
+                image={form.alignment.endsWith('M') ? 'o retrato ganha clima sombrio.' : form.alignment.endsWith('B') ? 'o retrato ganha luz heroica.' : 'o retrato fica neutro, sem luz nem sombra extras.'} />}
+              <label>Nome do jogador</label>
+              <input type="text" value={form.playerName} placeholder="Quem vai jogar com ele?" onChange={e => setFormField('playerName', e.target.value)} />
+              <div className="btnrow"><button className="btn block" onClick={() => setCreateStep(2)}>Continuar →</button></div>
             </div>
-          </div>
-        )}
-        {createStep === 3 && (
-          <div>
-            <h3>Atributos</h3>
-            <p className="muted">O modificador é o que você soma nas rolagens: 10–11 dá +0, 12–13 dá +1, 14–15 dá +2, e assim por diante.</p>
-            <div className="btnrow">
-              <button className="btn gold small" onClick={applyStandardArray}>Usar conjunto padrão (15, 14, 13, 12, 10, 8)</button>
-              <button className="btn small" onClick={rollAttributes}>🎲 Rolar 4d6 (descartar o menor)</button>
+          )}
+          {createStep === 2 && (
+            <div>
+              <Select label="Classe" value={form.classId} onChange={v => setFormField('classId', v)} items={DATA.classes} placeholder="Escolha uma classe..." />
+              {guided && cls && <Guide title={cls.name} tagline={'Dado de vida d' + cls.die + ' · atributo principal: ' + cls.primary} desc={cls.desc}
+                gains={'salvaguardas de ' + cls.saves.join(' e ') + ' · dado de vida d' + cls.die}
+                play={cls.play} combines="a raça que você escolheu — não existe combinação errada para começar."
+                image={'o retrato pintado de ' + cls.name + ' aparece no topo e na ficha.'} />}
+              <label>Subclasse</label>
+              <select value={form.subclass} disabled={!cls} onChange={e => setFormField('subclass', e.target.value)}>
+                {!cls && <option value="">Classe primeiro</option>}
+                {cls && cls.subclasses.map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
+              </select>
+              {guided && sub && <Guide title={sub.name} tagline={'Desbloqueia no nível ' + sub.unlock} desc={sub.desc}
+                gains="o seu estilo dentro da classe, com poderes próprios."
+                play="É o seu estilo dentro da classe. Antes do nível de desbloqueio, você joga com a classe base — sem problema para iniciantes."
+                combines={cls.name + ' — a subclasse só existe dentro dela.'}
+                image="a subclasse entra na identidade da ficha e no prompt de imagem." />}
+              <div className="btnrow">
+                <button className="btn ghost" onClick={() => setCreateStep(1)}>← Voltar</button>
+                <button className="btn" onClick={() => setCreateStep(3)}>Continuar →</button>
+              </div>
             </div>
-            <div className="attrgrid">
-              {DATA.abilityKeys.map((k, i) => (
-                <div className="attr" key={k}>
-                  <b>{DATA.abilities[i]}</b>
-                  <div className="mod">{modStr(form.attrs[k])}</div>
-                  <input type="number" min="3" max="20" value={form.attrs[k]}
-                    onChange={e => setForm(prev => ({ ...prev, attrs: { ...prev.attrs, [k]: Math.max(3, Math.min(20, parseInt(e.target.value) || 10)) } }))} />
-                  <button className="btn ghost rollbtn" onClick={() => setForm(prev => ({ ...prev, attrs: { ...prev.attrs, [k]: roll4d6() } }))}>🎲 4d6</button>
-                </div>
-              ))}
+          )}
+          {createStep === 3 && (
+            <div>
+              <Rule>Atributos</Rule>
+              <p className="muted">O modificador é o que você soma nas rolagens: 10–11 dá +0, 12–13 dá +1, 14–15 dá +2, e assim por diante.</p>
+              <div className="btnrow">
+                <button className="btn gold small" onClick={applyStandardArray}>Usar conjunto padrão (15, 14, 13, 12, 10, 8)</button>
+                <button className="btn small" onClick={rollAttributes}>🎲 Rolar 4d6 (descartar o menor)</button>
+              </div>
+              <div className="attrgrid" style={{ marginTop: 12 }}>
+                {DATA.abilityKeys.map((k, i) => (
+                  <div className="attr" key={k}>
+                    <b>{DATA.abilities[i]}</b>
+                    <div className="mod">{modStr(form.attrs[k])}</div>
+                    <input type="number" min="3" max="20" value={form.attrs[k]}
+                      onChange={e => setForm(prev => ({ ...prev, attrs: { ...prev.attrs, [k]: Math.max(3, Math.min(20, parseInt(e.target.value) || 10)) } }))} />
+                    <button className="btn ghost rollbtn" onClick={() => setForm(prev => ({ ...prev, attrs: { ...prev.attrs, [k]: roll4d6() } }))}>🎲 4d6</button>
+                  </div>
+                ))}
+              </div>
+              <label>História / gancho (opcional)</label>
+              <textarea value={form.story} placeholder="Ex.: procura alguém que desapareceu..." onChange={e => setFormField('story', e.target.value)} />
+              <div className="btnrow"><button className="btn ghost small" onClick={() => setFormField('story', pick(DATA.storyHooks))}>Sugerir gancho de história</button></div>
+              <div className="btnrow">
+                <button className="btn ghost" onClick={() => setCreateStep(2)}>← Voltar</button>
+                <button className="btn" onClick={saveCharacter}>Salvar personagem</button>
+                <button className="btn ghost" onClick={() => { clearCreateDraft(); setView('list'); }}>Cancelar</button>
+              </div>
             </div>
-            <label>História / gancho (opcional)</label>
-            <textarea value={form.story} placeholder="Ex.: procura alguém que desapareceu..." onChange={e => setFormField('story', e.target.value)} />
-            <div className="btnrow"><button className="btn ghost small" onClick={() => setFormField('story', pick(DATA.storyHooks))}>Sugerir gancho de história</button></div>
-            <h3>Prévia do retrato</h3>
-            <Portrait c={{ ...form, level: 1, image: null }} />
-            <p className="small">O retrato é um emblema estilizado a partir da sua combinação de raça, classe, subclasse, origem e tendência — um bárbaro elfo mau fica com visual sombrio, um clérigo bom fica luminoso. Sem arte oficial do livro de D&amp;D. Depois de criado, você pode enviar sua própria imagem na edição do personagem.</p>
-            <div className="btnrow">
-              <button className="btn ghost" onClick={() => setCreateStep(2)}>← Voltar</button>
-              <button className="btn gold" onClick={randomCharacter}>🎲 Criar personagem aleatório</button>
-              <button className="btn" onClick={saveCharacter}>💾 Salvar personagem</button>
-              <button className="btn ghost" onClick={() => { clearCreateDraft(); setView('list'); }}>Cancelar</button>
-            </div>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      </>
     );
   }
 
@@ -454,7 +522,7 @@ export default function App() {
     const c = chars.find(x => x.id === id); if (!c) return;
     const dr = readDrafts().edit;
     const base = {
-      name: c.name, raceId: c.raceId, originId: c.originId, classId: c.classId,
+      name: c.name, playerName: c.playerName || '', raceId: c.raceId, originId: c.originId, classId: c.classId,
       subclass: c.subclass, backgroundId: c.backgroundId, alignment: c.alignment,
       story: c.story || '', attrs: { ...c.attrs },
     };
@@ -466,6 +534,7 @@ export default function App() {
     if (!editingId || !editForm) return;
     updateChar(editingId, c => {
       c.name = editForm.name.trim() || c.name;
+      c.playerName = (editForm.playerName || '').trim();
       c.raceId = editForm.raceId; c.originId = editForm.originId;
       c.classId = editForm.classId; c.subclass = editForm.subclass;
       c.backgroundId = editForm.backgroundId; c.alignment = editForm.alignment;
@@ -498,11 +567,15 @@ export default function App() {
     });
     return (
       <section className="card">
-        <h2>Editar personagem</h2>
-        <p className="muted">Aqui você muda os dados do personagem já criado. O botão aleatório e os botões de conjunto padrão / 4d6 só existem na criação.</p>
-        <label>Nome</label>
+        <div className="screen-head">
+          <button className="back-circle" aria-label="Voltar" onClick={() => { clearEditDraft(); const id = editingId; setEditingId(null); if (id) openSheet(id); else setView('list'); }}>←</button>
+          <div><h2>Editar personagem</h2><div className="sub">O aleatório e o conjunto padrão / 4d6 só existem na criação.</div></div>
+        </div>
+        <label>Nome do personagem</label>
         <input type="text" value={editForm.name} onChange={e => set('name', e.target.value)} />
-        <Select label="Raça" value={editForm.raceId} onChange={v => set('raceId', v)} items={DATA.races} />
+        <label>Nome do jogador</label>
+        <input type="text" value={editForm.playerName || ''} placeholder="Quem joga com ele?" onChange={e => set('playerName', e.target.value)} />
+        <Select label="Raça / espécie" value={editForm.raceId} onChange={v => set('raceId', v)} items={DATA.races} />
         <Select label="Origem" value={editForm.originId} onChange={v => set('originId', v)} items={DATA.origins} />
         <Select label="Classe" value={editForm.classId} onChange={v => set('classId', v)} items={DATA.classes} />
         <Select label="Subclasse" value={editForm.subclass} onChange={v => set('subclass', v)} items={cls.subclasses} valueKey="name" />
@@ -519,8 +592,8 @@ export default function App() {
             </div>
           ))}
         </div>
-        <h3>Imagem do personagem</h3>
-        <Portrait c={{ ...c, ...editForm }} />
+        <Rule>Imagem do personagem</Rule>
+        <Portrait preview c={{ ...c, ...editForm }} />
         <div className="btnrow">
           <button className="btn small" onClick={() => { setPromptCharId(c.id); setPromptLang('en'); setPromptStatus(''); setView('prompt'); }}>📝 Gerar imagem (prompt)</button>
           <button className="btn gold small" onClick={() => imageRef.current && imageRef.current.click()}>🖼️ Trocar imagem</button>
@@ -544,7 +617,7 @@ export default function App() {
     const text = buildImagePrompt(c, promptLang);
     return (
       <section className="card">
-        <h2>📝 Prompt da imagem</h2>
+        <div className="screen-head"><div><h2>Prompt da imagem</h2><div className="sub">Gere onde quiser, depois envie o arquivo na edição.</div></div></div>
         <p className="muted">Copie o prompt e gere a imagem onde quiser (gerador de imagens da sua escolha). Depois, envie o arquivo na edição do personagem.</p>
         <div className="btnrow">
           <button className={'btn small' + (promptLang === 'en' ? '' : ' ghost')} onClick={() => setPromptLang('en')}>English (recomendado)</button>
@@ -613,15 +686,19 @@ export default function App() {
     if (q) items = items.filter(it => norm(it.name).includes(q) || norm(it.desc).includes(q) || norm(it.sub).includes(q));
     const target = libTarget();
     return (
-      <section className="card">
-        <h2>📖 Biblioteca SRD</h2>
+      <>
+        <div className="screen-head">
+          <button className="back-circle" aria-label="Voltar" onClick={() => { if (libReturn === 'sheet' && currentId) openSheet(currentId); else setView('list'); }}>←</button>
+          <div><h2>Biblioteca SRD</h2><div className="sub">Magias e itens com descrição completa, em português.</div></div>
+        </div>
+        <section className="card">
         <p className="muted">{libCharId && target
           ? 'Adicionando à ficha de ' + target.name + '. Toque num item para ver a descrição e adicionar.'
           : 'Busca local e instantânea, em português, sem internet. Abra um personagem e use “Adicionar da biblioteca” na ficha para adicionar à ficha dele.'}</p>
         <input type="text" placeholder="Buscar: bola de fogo, espada longa, poção..." value={libSearch} onChange={e => setLibSearch(e.target.value)} />
-        <div className="btnrow">
+        <div className="chiprow">
           {[['all', 'Tudo'], ['spell', 'Magias'], ['equip', 'Equipamentos'], ['magic', 'Itens mágicos']].map(([t, l]) => (
-            <button key={t} className={'btn small' + (libType === t ? '' : ' ghost')} onClick={() => setLibType(t)}>{l}</button>
+            <button key={t} className={'chipbtn' + (libType === t ? ' on' : '')} onClick={() => setLibType(t)}>{l}</button>
           ))}
         </div>
         <div className="searchrow">
@@ -645,8 +722,8 @@ export default function App() {
               : `Raridade: ${dd.rar} · ${dd.type}`;
           return (
             <div className="libitem" key={it.kind + it.name}>
-              <h4>{it.name}</h4>
-              <p className="small">{it.sub}</p>
+              <h4>{it.kind === 'spell' ? '✨ ' : it.kind === 'magic' ? '🔮 ' : '🎒 '}{it.name}</h4>
+              <div className="lsub">{it.sub}</div>
               <p>{it.desc}</p>
               <span className="small">{extra}</span>
               <div className="btnrow"><button className="btn small" onClick={() => addFromLibrary(it.kind, it.name)}>＋ Adicionar à ficha</button></div>
@@ -675,7 +752,8 @@ export default function App() {
             <div className="btnrow"><button className="btn" onClick={saveManual}>Salvar na ficha</button></div>
           </div>
         )}
-      </section>
+        </section>
+      </>
     );
   }
 
@@ -770,64 +848,87 @@ export default function App() {
 
     return (
       <>
-        <div className="sheet-head">
-          <Portrait c={c} />
-          <p style={{ textAlign: 'center', margin: '10px 0 0' }}>
-            <b>{c.name}</b> · {race.name} {cls.name} · Nv {c.level}<br />
-            <span className="small">{findOrigin(c.originId).name} · {findBg(c.backgroundId).name} · {findAlign(c.alignment).name}</span>
-          </p>
-          <div className="statrow">
-            <div className="stat"><b>{c.hp}/{der.maxHp}</b><span>PV</span></div>
-            <div className="stat"><b>{der.ac}</b><span>CA</span></div>
-            <div className="stat"><b>{sign(der.init)}</b><span>Iniciativa</span></div>
-            <div className="stat"><b>{der.speed} m</b><span>Desloc.</span></div>
-            <div className="stat"><b>{c.xp}</b><span>XP</span></div>
-          </div>
-          <div className="btnrow" style={{ justifyContent: 'center' }}>
-            <button className="btn ghost small" onClick={() => editChar(c.id)}>✏️ Editar</button>
-            <button className="btn ghost small" onClick={() => duplicateChar(c.id)}>Duplicar</button>
-            <button className="btn ghost small" onClick={() => deleteChar(c.id)}>Excluir</button>
+        <div className="screen-head">
+          <button className="back-circle" aria-label="Voltar para a party" onClick={() => { setCurrentId(null); setView('list'); }}>←</button>
+          <div>
+            <h2>{c.name}</h2>
+            <div className="sub">{findOrigin(c.originId).name} · {findBg(c.backgroundId).name} · {findAlign(c.alignment).name}{c.playerName ? ' · Jogador: ' + c.playerName : ''}</div>
           </div>
         </div>
-        <div className="tabs">
-          {[['ficha', 'Ficha'], ['ataques', 'Ataques'], ['dados', 'Dados'], ['mochila', 'Mochila'], ['historia', 'História']].map(([k, l]) => (
-            <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setRoll(null); }}>{l}</button>
-          ))}
-        </div>
+        {tab === 'ficha' && (
+          <div className="sheet-frame">
+            <Portrait c={c} />
+            <div className="sheet-actions">
+              <button className="btn ghost small" onClick={() => editChar(c.id)}>✏️ Editar</button>
+              <button className="btn ghost small" onClick={() => duplicateChar(c.id)}>Duplicar</button>
+              <button className="btn ghost small" onClick={() => deleteChar(c.id)}>Excluir</button>
+            </div>
+          </div>
+        )}
         {tab !== 'dados' && <RollResult roll={roll} />}
 
         {tab === 'ficha' && (
           <div className="hud">
             {autoFilled > 0 && <div className="guide">✅ {autoFilled} descrição(ões) carregada(s) automaticamente da biblioteca.</div>}
             {der.warnings.map(w => <div className="guide" key={w}>⚠️ {w}</div>)}
-            <h2>PV · Nível · XP</h2>
-            <p><b>PV:</b> {c.hp} / {der.maxHp} {c.tempHp ? `(+${c.tempHp} temporários)` : ''} · <b>Nível:</b> {c.level}</p>
-            <div className={'hpbar' + (hpPct < 30 ? ' low' : '')}><i style={{ width: hpPct + '%' }} /></div>
-            <p className="small">XP {c.xp} / {xpNext} para o nível {c.level + 1}</p>
-            <div className="hpbar"><i style={{ width: xpPct + '%', background: 'var(--gold)' }} /></div>
-            <div className="btnrow">
-              <button className="btn ghost small" onClick={() => rest('curto')}>☕ Descanso curto</button>
-              <button className="btn ghost small" onClick={() => rest('longo')}>🌙 Descanso longo</button>
-              <button className="btn ghost small" onClick={() => upd(x => { x.xp += 100; })}>+100 XP</button>
-              <button className="btn small" onClick={levelUp}>⬆ Subir de nível</button>
+            <div className="vida-line">
+              <span className="heart">♥</span><span className="vlabel">VIDA</span>
+              <span className="vnum">{c.hp}/{der.maxHp}</span>
+              {c.tempHp ? <span className="vtemp">+{c.tempHp} temp.</span> : null}
             </div>
-            <p><b>Bônus de proficiência:</b> +{der.pb} · <b>Percepção passiva:</b> {der.passive['Percepção']} · <b>Investigação passiva:</b> {der.passive['Investigação']} · <b>Intuição passiva:</b> {der.passive['Intuição']}</p>
+            <div className={'hp-track' + (hpPct < 30 ? ' low' : '')} style={{ marginTop: 8 }}>
+              <div className="seg-hp" style={{ width: hpPct + '%' }} />
+              {c.tempHp ? <div className="seg-temp" style={{ width: Math.min(100 - hpPct, Math.round(100 * c.tempHp / Math.max(1, der.maxHp))) + '%' }} /> : null}
+            </div>
+            <div className="level-row">
+              <div className="medallion"><span className="mlabel">NÍVEL</span><span className="mnum">{c.level}</span></div>
+              <div className="xp-wrap">
+                <div className="small" style={{ marginBottom: 5 }}>XP {c.xp} / {xpNext} para o nível {c.level + 1}</div>
+                <div className="xp-bar"><i style={{ width: xpPct + '%' }} /></div>
+                <div className="btnrow">
+                  <button className="btn ghost small" onClick={() => upd(x => { x.xp += 100; })}>+ XP</button>
+                  <button className="btn small" onClick={levelUp}>⬆ Subir de nível</button>
+                </div>
+              </div>
+            </div>
+            <div className="rest-row">
+              <button className="rest-btn" onClick={() => rest('curto')}><span className="ric">☀️</span>Descanso curto<span className="rsub">recupera metade do PV</span></button>
+              <button className="rest-btn" onClick={() => rest('longo')}><span className="ric">🌙</span>Descanso longo<span className="rsub">PV e magias restaurados</span></button>
+            </div>
+            <div className="tiles4">
+              <div className="tile"><b>+{der.pb}</b><span>PROF</span></div>
+              <div className="tile"><b>{der.passive['Percepção']}</b><span>PERC</span></div>
+              <div className="tile"><b>{der.passive['Investigação']}</b><span>INVEST</span></div>
+              <div className="tile"><b>{der.passive['Intuição']}</b><span>INTUIÇÃO</span></div>
+            </div>
 
-            <h2>Atributos <span className="small">(efetivos — já com raça, itens e magias)</span></h2>
+            <Rule>Atributos</Rule>
+            <div className="adv-row">
+              <span className="adv-toggle" role="group" aria-label="Vantagem ou desvantagem">
+                <button className={adv === 'desvantagem' ? 'on' : ''} onClick={() => setAdv('desvantagem')}>DESV.</button>
+                <button className={adv === 'normal' ? 'on' : ''} onClick={() => setAdv('normal')}>NORMAL</button>
+                <button className={adv === 'vantagem' ? 'on' : ''} onClick={() => setAdv('vantagem')}>VANT.</button>
+              </span>
+              <button className={'insp-btn' + (c.inspiration ? ' on' : '')}
+                onClick={() => upd(x => { x.inspiration = !x.inspiration; })}>
+                {c.inspiration ? '✨ Inspiração ativa' : '☆ Inspiração'}
+              </button>
+            </div>
+            <p className="small">Valores efetivos — já com raça, itens e magias. Toque em Testar ou Salvaguarda para rolar.</p>
             <div className="attrgrid">
               {DATA.abilityKeys.map((k, i) => (
-                <div className="attr" key={k}>
-                  <b>{DATA.abilities[i]}</b>
+                <div className={'attr' + (der.attrs[k] > c.attrs[k] ? ' boosted' : '')} key={k}>
+                  <b>{k.toUpperCase()}</b>
                   <div className="mod">{modStr(der.attrs[k])}</div>
-                  <div>{der.attrs[k]} <span className="small">(base {c.attrs[k]})</span></div>
-                  <div className="small">Salvaguarda {sign(der.saves[k])}{c.saves.includes(DATA.abilities[i]) ? ' ✓' : ''}</div>
-                  <button className="btn ghost rollbtn" onClick={() => rollCheck('Teste de ' + DATA.abilities[i], der.mods[k], 'check')}>🎲 Testar</button>
-                  <button className="btn ghost rollbtn" onClick={() => rollCheck('Salvaguarda de ' + DATA.abilities[i], der.saves[k], 'save')}>🛡️ Salvaguarda</button>
+                  <div className="abase">{der.attrs[k]}{der.attrs[k] !== c.attrs[k] ? ' (base ' + c.attrs[k] + ')' : ''}</div>
+                  <div className="small">Salv. {sign(der.saves[k])}{c.saves.includes(DATA.abilities[i]) ? ' ✓' : ''}</div>
+                  <button className="rollbtn" onClick={() => rollCheck('Teste de ' + DATA.abilities[i], der.mods[k], 'check')}>🎲 Testar</button>
+                  <button className="rollbtn" onClick={() => rollCheck('Salvaguarda de ' + DATA.abilities[i], der.saves[k], 'save')}>🛡️ Salvaguarda</button>
                 </div>
               ))}
             </div>
 
-            <h2 style={{ marginTop: 16 }}>Perícias</h2>
+            <Rule>Perícias</Rule>
             <p className="muted">Toque em “Rolar”. Proficiência soma +{der.pb}; especialização soma +{der.pb * 2}.</p>
             <div className="skillgrid">
               {DATA.skills.map(s => {
@@ -835,8 +936,8 @@ export default function App() {
                 const total = der.skills[s.name];
                 return (
                   <div className="sk" key={s.name}>
-                    <b>{s.name}</b> <span className="small">({DATA.abilities[DATA.abilityKeys.indexOf(s.ab)]})</span><br />
-                    <b>{sign(total)}</b> {st.exp ? '⭐ Esp.' : st.prof ? '✓ Prof.' : ''}<br />
+                    <span className="sname">{s.name}</span> <span className="small">({DATA.abilities[DATA.abilityKeys.indexOf(s.ab)]})</span><br />
+                    <span className="smod">{sign(total)}</span> {st.exp ? '⭐ Esp.' : st.prof ? '✓ Prof.' : ''}<br />
                     <label className="small" style={{ display: 'inline' }}>
                       <input type="checkbox" checked={st.prof} onChange={e => upd(x => { x.skills[s.name] = x.skills[s.name] || { prof: false, exp: false }; x.skills[s.name].prof = e.target.checked; })} /> Prof.
                     </label>{' '}
@@ -849,7 +950,7 @@ export default function App() {
               })}
             </div>
 
-            <h2 style={{ marginTop: 16 }}>Condições e exaustão</h2>
+            <Rule>Condições e exaustão</Rule>
             <p className="muted">Toque para ativar/desativar. O motor de regras aplica vantagem/desvantagem e deslocamento automaticamente.</p>
             <div>
               {DATA.conditions.map(cd => (
@@ -909,12 +1010,22 @@ export default function App() {
         {tab === 'ataques' && (
           <>
             <div className="hud">
-              <h2>⚔️ Combate</h2>
-              <p><b>CA:</b> {der.ac} · <b>Iniciativa:</b> {sign(der.init)}{' '}
-                <button className="btn small" onClick={() => rollCheck('Iniciativa', der.init, 'check')}>🎲 Rolar iniciativa</button>
-                {' '}· <b>Deslocamento:</b> {der.speed} m</p>
-              <p><b>PV:</b> {c.hp} / {der.maxHp} {c.tempHp ? `(+${c.tempHp} temporários)` : ''}</p>
-              <div className={'hpbar' + (hpPct < 30 ? ' low' : '')}><i style={{ width: hpPct + '%' }} /></div>
+              <Rule>Combate</Rule>
+              <div className="combat-tiles">
+                <div className="tile"><b>{der.ac}</b><span>CA</span></div>
+                <div className="tile"><b>{sign(der.init)}</b><span>INICIATIVA</span>
+                  <button className="btn small" onClick={() => rollCheck('Iniciativa', der.init, 'check')}>🎲 Rolar</button></div>
+                <div className="tile"><b>{der.speed} m</b><span>DESLOC.</span></div>
+              </div>
+              <div className="vida-line">
+                <span className="heart">♥</span><span className="vlabel">VIDA</span>
+                <span className="vnum">{c.hp}/{der.maxHp}</span>
+                {c.tempHp ? <span className="vtemp">+{c.tempHp} temp.</span> : null}
+              </div>
+              <div className={'hp-track' + (hpPct < 30 ? ' low' : '')} style={{ marginTop: 8 }}>
+                <div className="seg-hp" style={{ width: hpPct + '%' }} />
+                {c.tempHp ? <div className="seg-temp" style={{ width: Math.min(100 - hpPct, Math.round(100 * c.tempHp / Math.max(1, der.maxHp))) + '%' }} /> : null}
+              </div>
               <label>Dano / cura (o tipo importa: resistência, imunidade e vulnerabilidade são aplicados)</label>
               <div className="searchrow">
                 <input type="number" value={dmgAmount} onChange={e => setDmgAmount(e.target.value)} />
@@ -923,7 +1034,7 @@ export default function App() {
                 </select>
               </div>
               <div className="btnrow">
-                <button className="btn" onClick={applyDamage}>⚔️ Aplicar dano</button>
+                <button className="btn wine" onClick={applyDamage}>⚔️ Aplicar dano</button>
                 <button className="btn" onClick={() => { const amt = parseInt(dmgAmount) || 0; if (amt) upd(x => { x.hp = Math.max(0, Math.min(der.maxHp, x.hp + amt)); if (x.hp > 0) x.deathSaves = { ok: 0, fail: 0 }; }); }}>＋ Curar</button>
                 <button className="btn ghost" onClick={() => { const v = parseInt(prompt('Quantos PV temporários?', '5') || '0', 10); if (v > 0) upd(x => { x.tempHp = v; }); }}>＋ PV temp.</button>
               </div>
@@ -940,16 +1051,16 @@ export default function App() {
                   }}>Testar concentração</button>
                 </p>
               ) : <p className="small">Nenhuma magia de concentração ativa.</p>}
-              <h3>Testes contra a morte</h3>
+              <Rule>Testes contra a morte</Rule>
               <div className="death">
-                <span>Sucessos: {[1, 2, 3].map(i => (
-                  <label key={i}><input type="checkbox" checked={c.deathSaves.ok >= i}
-                    onChange={() => upd(x => { x.deathSaves.ok = x.deathSaves.ok === i ? i - 1 : i; })} /> {i}</label>
-                ))}</span>
-                <span>Falhas: {[1, 2, 3].map(i => (
-                  <label key={i}><input type="checkbox" checked={c.deathSaves.fail >= i}
-                    onChange={() => upd(x => { x.deathSaves.fail = x.deathSaves.fail === i ? i - 1 : i; })} /> {i}</label>
-                ))}</span>
+                <span>Sucessos <span className="pips">{[1, 2, 3].map(i => (
+                  <button key={i} aria-label={'Sucesso ' + i} className={'pip ok' + (c.deathSaves.ok >= i ? ' on' : '')}
+                    onClick={() => upd(x => { x.deathSaves.ok = x.deathSaves.ok === i ? i - 1 : i; })} />
+                ))}</span></span>
+                <span>Falhas <span className="pips">{[1, 2, 3].map(i => (
+                  <button key={i} aria-label={'Falha ' + i} className={'pip fail' + (c.deathSaves.fail >= i ? ' on' : '')}
+                    onClick={() => upd(x => { x.deathSaves.fail = x.deathSaves.fail === i ? i - 1 : i; })} />
+                ))}</span></span>
                 <button className="btn ghost small" onClick={() => {
                   const r = d(20);
                   upd(x => { if (r >= 10) x.deathSaves.ok = Math.min(3, x.deathSaves.ok + 1); else x.deathSaves.fail = Math.min(3, x.deathSaves.fail + 1); });
@@ -958,20 +1069,26 @@ export default function App() {
               </div>
             </div>
             <div className="hud">
-              <h2>Ataques</h2>
+              <Rule>Ataques</Rule>
               {c.attacks.map((a, i) => {
                 const bonus = der.pb + der.mods[a.mod] + der.bonuses.attack + (a.magicBonus || 0);
                 return (
                   <div className="hudcard" key={i}>
-                    <span className="icon">⚔️</span> <b>{a.name}</b> — acerto {sign(bonus)} · dano {a.damage}{sign(der.mods[a.mod] + der.bonuses.damage)}{a.type ? ' ' + a.type : ''}<br />
-                    <button className="btn small" onClick={() => rollAttack(i)}>🎲 Atacar</button>
+                    <div className="card-top">
+                      <span className="medal">⚔️</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="card-title">{a.name}</div>
+                        <div className="small">Acerto {sign(bonus)} · dano {a.damage}{sign(der.mods[a.mod] + der.bonuses.damage)}{a.type ? ' ' + a.type : ''}</div>
+                        <div className="btnrow"><button className="btn wine small" onClick={() => rollAttack(i)}>🎲 Atacar</button></div>
+                      </div>
+                    </div>
                   </div>
                 );
               })}
               <p className="small">Novos ataques vêm dos itens da mochila: equipe uma arma e ela aparece aqui.</p>
             </div>
             <div className="hud">
-              <h2>✨ Magias</h2>
+              <Rule>Magias</Rule>
               <p><b>CD de magia:</b> {der.dc} · <b>Espaços:</b> {c.slots.total - c.slots.used} / {c.slots.total} restantes</p>
               <p>{Array.from({ length: Math.max(0, c.slots.total) }, (_, i) => (
                 <span key={i} className={'orb' + (i < c.slots.used ? ' used' : '')}>{i < c.slots.used ? '✕' : '●'}</span>
@@ -985,10 +1102,14 @@ export default function App() {
                 const obj = typeof s === 'object' ? s : {};
                 return (
                   <div className={'hudcard' + (active ? ' equipped' : '')} key={i}>
-                    <b>{nm}</b> {active && <span className="chip">ATIVA</span>}<br />
+                    <div className="card-top"><span className="medal">✨</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <span className="card-title">{nm}</span> {active && <span className="seal active">ATIVA</span>}<br />
                     <span className="small">{obj.lv != null ? (obj.lv === 0 ? 'Truque' : obj.lv + 'º círculo') + ' · ' + (obj.school || '') + ' · ' + (obj.range || '') + ' · ' + (obj.dur || '') : ''}</span>
                     <p>{obj.desc || 'Sem descrição na biblioteca SRD.'}</p>
-                    <button className="btn small" onClick={() => castSpell(i)}>{active ? 'Encerrar efeito' : 'Conjurar'}</button>
+                    <div className="btnrow"><button className="btn small" onClick={() => castSpell(i)}>{active ? 'Encerrar efeito' : 'Conjurar'}</button></div>
+                      </div>
+                    </div>
                   </div>
                 );
               }) : <p>Nenhuma magia no grimório.</p>}
@@ -1001,23 +1122,29 @@ export default function App() {
 
         {tab === 'dados' && (
           <div className="hud">
-            <h2>🎲 Dados</h2>
+            <Rule>Dados</Rule>
             {DiceBox()}
           </div>
         )}
 
         {tab === 'mochila' && (
           <div className="hud">
-            <h2>🎒 Mochila</h2>
-            <p><b>Moedas</b> <span className="small">(toque em − / ＋, salva sozinho)</span>:</p>
-            {[['ouro', '🪙 ouro'], ['prata', '🥈 prata'], ['cobre', '🥉 cobre']].map(([k, l]) => (
-              <p key={k}>
-                <span className="coin">{l}: <b>{c.coins[k]}</b></span>{' '}
-                <button className="btn ghost small" onClick={() => upd(x => { x.coins[k] = Math.max(0, (x.coins[k] || 0) - 1); })}>−1</button>{' '}
-                <button className="btn ghost small" onClick={() => upd(x => { x.coins[k] = Math.max(0, (x.coins[k] || 0) + 1); })}>＋1</button>{' '}
-                <button className="btn ghost small" onClick={() => upd(x => { x.coins[k] = Math.max(0, (x.coins[k] || 0) + 10); })}>＋10</button>
-              </p>
-            ))}
+            <Rule>Tesouro</Rule>
+            <div className="tesouro">
+              {[['platina', 'PL', 'Platina', 'pl'], ['ouro', 'PO', 'Ouro', 'po'], ['electro', 'PE', 'Electro', 'pe'], ['prata', 'PP', 'Prata', 'pp'], ['cobre', 'PC', 'Cobre', 'pc']].map(([k, ab, l, cls2]) => (
+                <div className="coin-cell" key={k}>
+                  <div className={'coin-disc ' + cls2}>{ab}</div>
+                  <div className="cval">{c.coins[k] || 0}</div>
+                  <div className="cname">{l}</div>
+                  <div className="cbtns">
+                    <button aria-label={'Tirar 1 ' + l} onClick={() => upd(x => { x.coins[k] = Math.max(0, (x.coins[k] || 0) - 1); })}>−</button>
+                    <button aria-label={'Adicionar 1 ' + l} onClick={() => upd(x => { x.coins[k] = Math.max(0, (x.coins[k] || 0) + 1); })}>＋</button>
+                  </div>
+                  <button className="btn ghost small" style={{ marginTop: 6 }} onClick={() => upd(x => { x.coins[k] = Math.max(0, (x.coins[k] || 0) + 10); })}>+10</button>
+                </div>
+              ))}
+            </div>
+            <Rule>Mochila</Rule>
             <p><b>Carga:</b> {der.weight.toFixed(1)} kg / {der.carry.toFixed(0)} kg {der.weight > der.carry ? '⚠️ sobrecarregado!' : ''}</p>
             <div className="hpbar seg">
               {Array.from({ length: 10 }, (_, i) => (
@@ -1030,10 +1157,12 @@ export default function App() {
               const obj = typeof it === 'object' ? it : { name: it, qty: 1, weight: 0 };
               return (
                 <div className={'hudcard' + (obj.equipped ? ' equipped' : '')} key={i}>
-                  <span className="icon">{cat && cat.cat === 'Armadura' ? '🛡️' : cat && cat.cat === 'Arma' ? '⚔️' : '🎒'}</span>{' '}
-                  <b>{obj.name}</b> ×{obj.qty || 1} · {(obj.weight || 0).toFixed(1)} kg{' '}
-                  {obj.equipped && <span className="chip">EQUIPADO</span>}{' '}
-                  {obj.attuned && <span className="chip">SINTONIZADO</span>}
+                  <div className="card-top">
+                    <span className="medal">{cat && cat.cat === 'Armadura' ? '🛡️' : cat && cat.cat === 'Arma' ? '⚔️' : obj.requiresAttunement ? '🔮' : '🎒'}</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <span className="card-title">{obj.name}</span> <span className="small">×{obj.qty || 1} · {(obj.weight || 0).toFixed(1)} kg</span>{' '}
+                      {obj.equipped && <span className="seal active">EQUIPADO</span>}{' '}
+                      {obj.attuned && <span className="seal gold">SINTONIZADO</span>}
                   <p className="small">{obj.desc || 'Sem descrição na biblioteca SRD.'}</p>
                   <div className="btnrow">
                     <button className="btn small" onClick={() => upd(x => { const item = x.items[i]; if (typeof item === 'object') item.equipped = item.equipped === false ? true : false; })}>{obj.equipped ? 'Desequipar' : 'Equipar'}</button>
@@ -1041,6 +1170,8 @@ export default function App() {
                       <button className="btn ghost small" onClick={() => upd(x => { const item = x.items[i]; item.attuned = !item.attuned; if (item.attuned) item.equipped = true; })}>{obj.attuned ? 'Quebrar sintonia' : 'Sintonizar'}</button>
                     )}
                     <button className="btn ghost small" onClick={() => upd(x => { x.items.splice(i, 1); })}>Remover</button>
+                  </div>
+                    </div>
                   </div>
                 </div>
               );
@@ -1055,7 +1186,7 @@ export default function App() {
         {tab === 'historia' && (
           <>
             <section className="card">
-              <h2>Entenda seu personagem</h2>
+              <Rule>Entenda seu personagem</Rule>
               <Guide title={race.name} desc={race.desc} play={race.play} />
               <Guide title={findOrigin(c.originId).name} desc={findOrigin(c.originId).desc} play={findOrigin(c.originId).play} />
               <Guide title={cls.name} desc={cls.desc} play={cls.play} />
@@ -1064,27 +1195,30 @@ export default function App() {
               <Guide title={findAlign(c.alignment).name} desc={findAlign(c.alignment).desc} play={findAlign(c.alignment).play} />
             </section>
             <section className="card">
-              <h2>História e notas</h2>
+              <Rule>História e notas</Rule>
               <p className="muted">Salvamento automático enquanto você digita.</p>
               <textarea value={c.story || ''} onChange={e => upd(x => { x.story = e.target.value; })} />
               <p className="small">{warning ? '⚠️ Não consegui salvar — veja o aviso no topo e exporte um backup.' : 'Salvo neste navegador.'}</p>
             </section>
           </>
         )}
-        <div className="btnrow">
-          <button className="btn ghost" onClick={() => { setCurrentId(null); setView('list'); }}>← Voltar para a party</button>
-        </div>
+        <nav className="bottom-nav" aria-label="Abas do personagem">
+          <div className="nav-inner">
+            {[['ficha', '🛡️', 'FICHA'], ['ataques', '⚔️', 'ATAQUES'], ['dados', '🎲', 'DADOS'], ['mochila', '🎒', 'MOCHILA'], ['historia', '📜', 'HISTÓRIA']].map(([k, ic, l]) => (
+              <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setRoll(null); window.scrollTo(0, 0); }}>
+                <span className="nic">{ic}</span>{l}
+                {k === 'dados' && history.length > 0 && <span className="dot" />}
+              </button>
+            ))}
+          </div>
+        </nav>
       </>
     );
   }
 
   return (
     <>
-      <header className="app">
-        <h1>🐉 D&amp;D <span>Creator</span></h1>
-        <p>Seu gerenciador de personagens — crie, role os dados e jogue.</p>
-      </header>
-      <main>
+      <main className={view === 'sheet' ? 'with-nav' : ''}>
         {warning && (
           <div className="storage-warning" role="alert">
             ⚠️ <b>Não consegui salvar neste navegador.</b> {warning} Exporte um backup (na tela inicial, “Seus dados e backup”) e libere espaço removendo imagens grandes ou personagens antigos. Suas alterações continuam na tela, mas podem se perder ao fechar.
@@ -1092,15 +1226,20 @@ export default function App() {
         )}
         {view === 'list' && Home()}
         {view === 'choice' && (
-          <section className="card">
-            <h2>Como quer criar?</h2>
-            <p className="muted">As duas formas criam o mesmo personagem. A diferença é só a quantidade de explicação.</p>
-            <button className="btn block" onClick={() => { setCreateMode('direct'); setCreateStep(1); setView('create'); }}>＋ Criar personagem</button>
-            <p className="small">Direto, sem explicações de iniciante. Só os campos e os dados: raça, origem, classe, subclasse, antecedente, tendência e atributos.</p>
-            <button className="btn gold block" onClick={() => { setCreateMode('guided'); setCreateStep(1); setView('create'); }}>🌱 Criar meu primeiro personagem</button>
-            <p className="small"><b>Novo no D&amp;D? Comece por aqui.</b> Criação guiada em 3 passos, com um cartão explicando cada escolha em linguagem simples.</p>
-            <div className="btnrow"><button className="btn ghost" onClick={() => setView('list')}>← Voltar</button></div>
-          </section>
+          <>
+            <div className="screen-head">
+              <button className="back-circle" aria-label="Voltar" onClick={() => setView('list')}>←</button>
+              <div><h2>Como quer criar?</h2><div className="sub">As duas formas criam o mesmo personagem.</div></div>
+            </div>
+            <button className="choice-card primary" onClick={() => { setCreateMode('direct'); setCreateStep(1); setView('create'); }}>
+              <span className="ct">＋ Criar personagem</span>
+              <div className="cd">Direto, sem explicações de iniciante. Só os campos e os dados: raça, origem, classe, subclasse, antecedente, tendência e atributos.</div>
+            </button>
+            <button className="choice-card" onClick={() => { setCreateMode('guided'); setCreateStep(1); setView('create'); }}>
+              <span className="ct">🌱 Criar meu primeiro personagem</span>
+              <div className="cd"><b>Novo no D&amp;D? Comece por aqui.</b> Criação guiada em 3 passos, com um cartão explicando cada escolha em linguagem simples.</div>
+            </button>
+          </>
         )}
         {view === 'create' && Create()}
         {view === 'edit' && Edit()}
@@ -1108,7 +1247,7 @@ export default function App() {
         {view === 'sheet' && Sheet()}
         {view === 'prompt' && PromptView()}
       </main>
-      <footer>D&amp;D Creator — React + Vite. Dados salvos só neste navegador/aparelho, neste endereço; exporte um backup para guardar ou transferir.</footer>
+      {view !== 'sheet' && <footer>D&amp;D Creator — dados salvos só neste navegador/aparelho, neste endereço; exporte um backup para guardar ou transferir.</footer>}
     </>
   );
 }

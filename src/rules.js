@@ -30,7 +30,9 @@ export function sanitizeChar(raw) {
   c.items = arr(c.items).filter(x => typeof x === 'string' || (x && typeof x === 'object' && x.name));
   c.slots = (c.slots && typeof c.slots === 'object') ? { total: Math.max(0, Math.round(num(c.slots.total, 0))), used: Math.max(0, Math.round(num(c.slots.used, 0))) } : { total: 0, used: 0 };
   c.coins = (c.coins && typeof c.coins === 'object') ? c.coins : {};
-  ['ouro','prata','cobre'].forEach(k => c.coins[k] = Math.max(0, Math.round(num(c.coins[k], 0))));
+  ['platina','ouro','electro','prata','cobre'].forEach(k => c.coins[k] = Math.max(0, Math.round(num(c.coins[k], 0))));
+  c.inspiration = !!c.inspiration;
+  c.playerName = str(c.playerName);
   c.story = str(c.story);
   c.deathSaves = (c.deathSaves && typeof c.deathSaves === 'object') ? { ok: Math.round(num(c.deathSaves.ok, 0, 0, 3)), fail: Math.round(num(c.deathSaves.fail, 0, 0, 3)) } : { ok: 0, fail: 0 };
   c.conditions = arr(c.conditions).filter(x => typeof x === 'string');
@@ -181,7 +183,7 @@ export function buildCharacter(base) {
   [...bg.skills, ...pickSkillsForClass(base.classId)].forEach(n => { if (skills[n]) skills[n].prof = true; });
   const spells = isCaster ? (DATA.spellsByClass[base.classId] || []).map(nm => { const cat = findSpell(nm); return cat ? { name: cat.n, desc: cat.desc, lv: cat.lv, school: cat.school, range: cat.range, dur: cat.dur, comp: cat.comp, conc: cat.conc, dmg: cat.dmg, type: cat.type } : { name: nm, desc: '' }; }) : [];
   const wcat = findEquip(weapon);
-  return { id: 'c' + Date.now().toString(36) + Math.floor(Math.random() * 999), name: base.name || 'Herói sem nome', raceId: base.raceId, originId: base.originId, classId: base.classId, subclass: base.subclass, backgroundId: base.backgroundId, alignment: base.alignment, level: 1, xp: 0, attrs: { ...base.attrs }, hp: maxHp, maxHp, baseMaxHp: maxHp, tempHp: 0, ac: 0, skills, saves: cls.saves, attacks: [{ name: weapon, bonus: 0, damage: wcat ? wcat.dmg : '1d8', mod: weapon === 'Arco longo' ? 'des' : 'for', type: wcat ? wcat.type : 'Cortante' }], spells, slots: isCaster ? { total: 2, used: 0 } : { total: 0, used: 0 }, dc: 0, items: [{ name: weapon, qty: 1, weight: wcat ? wcat.weight : 1.5, equipped: true, desc: wcat ? wcat.desc : '' }, { name: 'Mochila de aventureiro', qty: 1, weight: 2, equipped: false, desc: 'Mochila com o essencial: cantil, rações, corda, tochas, saco de dormir e kit básico.' }], coins: { ouro: 10 + d(20), prata: d(20), cobre: d(20) }, story: base.story || '', deathSaves: { ok: 0, fail: 0 }, conditions: [], exhaustion: 0, activeSpells: [], manualEffects: [], image: null, concentrating: null };
+  return { id: 'c' + Date.now().toString(36) + Math.floor(Math.random() * 999), name: base.name || 'Herói sem nome', raceId: base.raceId, originId: base.originId, classId: base.classId, subclass: base.subclass, backgroundId: base.backgroundId, alignment: base.alignment, level: 1, xp: 0, attrs: { ...base.attrs }, hp: maxHp, maxHp, baseMaxHp: maxHp, tempHp: 0, ac: 0, skills, saves: cls.saves, attacks: [{ name: weapon, bonus: 0, damage: wcat ? wcat.dmg : '1d8', mod: weapon === 'Arco longo' ? 'des' : 'for', type: wcat ? wcat.type : 'Cortante' }], spells, slots: isCaster ? { total: 2, used: 0 } : { total: 0, used: 0 }, dc: 0, items: [{ name: weapon, qty: 1, weight: wcat ? wcat.weight : 1.5, equipped: true, desc: wcat ? wcat.desc : '' }, { name: 'Mochila de aventureiro', qty: 1, weight: 2, equipped: false, desc: 'Mochila com o essencial: cantil, rações, corda, tochas, saco de dormir e kit básico.' }], coins: { platina: 0, ouro: 10 + d(20), electro: 0, prata: d(20), cobre: d(20) }, inspiration: false, playerName: base.playerName || '', story: base.story || '', deathSaves: { ok: 0, fail: 0 }, conditions: [], exhaustion: 0, activeSpells: [], manualEffects: [], image: null, concentrating: null };
 }
 export function autoFillCharacter(input) {
   const c = JSON.parse(JSON.stringify(input));

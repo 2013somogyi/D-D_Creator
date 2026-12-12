@@ -1,6 +1,6 @@
 /* D&D Creator — dados do catálogo (PT-BR)
    Conteúdo original / SRD 5.1 em linguagem simples.
-   Sem arte oficial de D&D: os retratos são emblemas CSS ou imagem enviada pelo jogador.
+   Sem arte oficial de D&D: os retratos são pinturas originais das classes (embutidos em src/portraits.js) ou imagem enviada pelo jogador.
    attrBonus: bônus fixo de atributo da raça (aplicado pelo motor de regras).
    Catalogo SRD embutido: 319 magias / 237 equipamentos / 362 itens mágicos existem no SRD;
    aqui vai um subconjunto representativo e completo em PT-BR (ver CATALOG e README). */

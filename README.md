@@ -2,7 +2,7 @@
 
 Gerenciador de personagens de **Dungeons & Dragons**, mobile-first, em português, feito para jogadores iniciantes — e útil para veteranos também.
 
-> **Nota:** este repositório é a versão **React + Vite** do gerenciador, igual à versão hospedada no Muse: mesmos recursos, visual de game HUD escuro e dourado, pronta para publicar na Vercel. Não há servidor nem banco de dados — cada usuário salva os personagens **no próprio aparelho** (ver “Salvamento local” abaixo).
+> **Nota:** este repositório é a versão **React + Vite** do gerenciador, igual à versão hospedada no Muse: mesmos recursos, visual de pergaminho com HUD escuro e dourado e retratos pintados das classes, pronta para publicar na Vercel. Não há servidor nem banco de dados — cada usuário salva os personagens **no próprio aparelho** (ver “Salvamento local” abaixo).
 >
 > **Compatibilidade:** as chaves de salvamento são as mesmas da versão estática anterior (`dnd-creator-chars-v1`, `dnd-creator-dice-history-v1`, `dnd-creator-draft-v1`) e o formato dos personagens/backups é o mesmo — quem já tinha personagens salvos neste navegador/endereço continua com eles, e backups antigos podem ser importados.
 
@@ -24,7 +24,7 @@ npm run preview # testa a versão de produção localmente
 3. Não precisa de variáveis de ambiente, banco de dados nem login.
 4. Atenção: os dados de cada usuário ficam no navegador dele **naquele endereço**. Se trocar o domínio depois, para o usuário é um salvamento novo — oriente a exportar o backup antes e importar no endereço novo.
 
-Estrutura: `index.html` (entrada do Vite), `src/main.jsx`, `src/App.jsx` (telas), `src/data.js` (catálogos PT-BR), `src/rules.js` (motor de regras), `src/storage.js` (salvamento local e backup), `src/styles.css` (HUD escuro/dourado).
+Estrutura: `index.html` (entrada do Vite), `src/main.jsx`, `src/App.jsx` (telas), `src/data.js` (catálogos PT-BR), `src/rules.js` (motor de regras), `src/storage.js` (salvamento local e backup), `src/styles.css` (pergaminho claro + HUD escuro/dourado), `src/portraits.js` (pinturas originais embutidas como data URI: party na taverna, 13 retratos de classe e aventureiro — sem arte oficial de D&D).
 
 ## 💾 Salvamento local (importante — leia antes de publicar na Vercel)
 
@@ -138,7 +138,7 @@ Os valores derivados (CA, PV máximo, modificadores, perícias, iniciativa, carg
 ## O que é simplificado em relação ao app hospedado
 
 - **Só `localStorage`**: os dados ficam neste navegador, não sincronizam entre aparelhos e não há servidor nem banco de dados.
-- **Sem geração de imagem**: o botão “Gerar imagem” só entrega o prompt; a imagem é gerada fora do app e enviada na edição. Sem imagem enviada, o retrato é um emblema estilizado em CSS (ícone da classe + clima por tendência), não um retrato gerado por imagem.
+- **Sem geração de imagem dentro do app**: o botão “Gerar imagem” só entrega o prompt; a imagem é gerada fora do app e enviada na edição. Sem imagem enviada, o retrato é a pintura original da classe (13 retratos embutidos no app, mais a party da tela inicial), com clima por tendência.
 - **Biblioteca SRD parcial**: 59 magias, 49 equipamentos e 40 itens mágicos incluídos (o SRD completo tem 319 / 237 / 362). O restante pode ser cadastrado manualmente dentro da Biblioteca.
 - **Motor de regras com efeitos conhecidos mapeados**: magias e itens fora do catálogo embutido caem no efeito manual ligado ao item ou magia.
 
