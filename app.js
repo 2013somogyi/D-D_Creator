@@ -5,19 +5,83 @@
    ataques e carga. Biblioteca SRD local (CATALOG, em data.js). */
 const KEY = 'dnd-creator-chars-v1';
 const HKEY = 'dnd-creator-dice-history-v1';
+const DRAFT_KEY = 'dnd-creator-draft-v1';
 const $ = s => document.querySelector(s);
 const mod = v => Math.floor((v - 10) / 2);
 const modStr = v => (mod(v) >= 0 ? '+' + mod(v) : '' + mod(v));
 const d = n => 1 + Math.floor(Math.random() * n);
-const roll4d6 = () => { const r = [d(6), d(6), d(6), d(6)].sort((a, b) => a - b); return r[1] + r[2] + r[3]; };
+const roll4d6 = () => { const r = [d(6), d(6), d(6), d(6)].sort((a, b) => a - b); return r[1] + r(2) + r[3]; };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const num = (v, def, min, max) => { const n = Number(v); return Number.isFinite(n) ? Math.max(min ?? -Infinity, Math.min(max ?? Infinity, n)) : def; };
+const arr = v => Array.isArray(v) ? v : [];
+const str = (v, def) => typeof v === 'string' ? v : (def || '');
 
-let chars = [];
-try { chars = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { chars = []; }
-let diceHistory = [];
-try { diceHistory = JSON.parse(localStorage.getItem(HKEY) || '[]'); } catch (e) { diceHistory = []; }
+/* ---------- salvamento local robusto (neste navegador/aparelho, sem servidor) ----------
+   As chaves KEY/HKEY são as mesmas de sempre: quem já tem personagens salvos
+   continua com eles. Nada é enviado para servidor nem sincroniza entre aparelhos. */
+function showStorageWarning(msg) {
+  let el = document.getElementById('storage-warning');
+  if (!el) { el = document.createElement('div'); el.id = 'storage-warning'; el.className = 'storage-warning'; document.body.prepend(el); }
+  el.innerHTML = '⚠️ <b>Não consegui salvar neste navegador.</b> ' + esc(msg) + ' Exporte um backup (na tela inicial, “Backup dos personagens”) e libere espaço removendo imagens grandes ou personagens antigos. Suas alterações continuam na tela, mas podem se perder ao fechar.';
+  el.classList.remove('hidden');
+}
+function hideStorageWarning() { const el = document.getElementById('storage-warning'); if (el) el.classList.add('hidden'); }
+function storageSet(key, value) {
+  try { localStorage.setItem(key, value); return true; }
+  catch (e) {
+    const quota = e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014);
+    showStorageWarning(quota ? 'O espaço de armazenamento local deste site neste navegador encheu (geralmente imagens grandes).' : 'O navegador recusou o salvamento (' + (e && e.name ? e.name : 'erro desconhecido') + ').');
+    return false;
+  }
+}
+function sanitizeChar(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const c = { ...raw };
+  delete c._autoFilled;
+  c.id = str(c.id) || ('c' + Date.now().toString(36) + Math.floor(Math.random() * 9999));
+  c.name = str(c.name, 'Herói sem nome') || 'Herói sem nome';
+  ['raceId','originId','classId','subclass','backgroundId','alignment'].forEach(k => c[k] = str(c[k]));
+  c.level = Math.round(num(c.level, 1, 1, 20)); c.xp = Math.max(0, num(c.xp, 0));
+  c.attrs = (c.attrs && typeof c.attrs === 'object') ? c.attrs : {};
+  DATA.abilityKeys.forEach(k => c.attrs[k] = Math.round(num(c.attrs[k], 10, 3, 30)));
+  c.maxHp = Math.max(1, num(c.maxHp, 10)); c.baseMaxHp = Math.max(1, num(c.baseMaxHp, c.maxHp));
+  c.hp = num(c.hp, c.maxHp, 0, 9999); c.tempHp = Math.max(0, num(c.tempHp, 0)); c.ac = num(c.ac, 0); c.dc = num(c.dc, 0);
+  c.skills = (c.skills && typeof c.skills === 'object') ? c.skills : {};
+  DATA.skills.forEach(s => { const st = c.skills[s.name]; c.skills[s.name] = { prof: !!(st && st.prof), exp: !!(st && st.exp) }; });
+  c.saves = arr(c.saves).filter(x => typeof x === 'string');
+  c.attacks = arr(c.attacks).filter(a => a && typeof a === 'object' && a.name);
+  c.spells = arr(c.spells).filter(x => typeof x === 'string' || (x && typeof x === 'object' && x.name));
+  c.items = arr(c.items).filter(x => typeof x === 'string' || (x && typeof x === 'object' && x.name));
+  c.slots = (c.slots && typeof c.slots === 'object') ? { total: Math.max(0, Math.round(num(c.slots.total, 0))), used: Math.max(0, Math.round(num(c.slots.used, 0))) } : { total: 0, used: 0 };
+  c.coins = (c.coins && typeof c.coins === 'object') ? c.coins : {};
+  ['ouro','prata','cobre'].forEach(k => c.coins[k] = Math.max(0, Math.round(num(c.coins[k], 0))));
+  c.story = str(c.story);
+  c.deathSaves = (c.deathSaves && typeof c.deathSaves === 'object') ? { ok: Math.round(num(c.deathSaves.ok, 0, 0, 3)), fail: Math.round(num(c.deathSaves.fail, 0, 0, 3)) } : { ok: 0, fail: 0 };
+  c.conditions = arr(c.conditions).filter(x => typeof x === 'string');
+  c.exhaustion = Math.round(num(c.exhaustion, 0, 0, 6));
+  c.activeSpells = arr(c.activeSpells).filter(x => typeof x === 'string');
+  c.manualEffects = arr(c.manualEffects).filter(x => x && typeof x === 'object' && x.name);
+  c.concentrating = typeof c.concentrating === 'string' ? c.concentrating : null;
+  c.image = (typeof c.image === 'string' && /^data:image\/(png|jpeg|webp);/.test(c.image)) ? c.image : null;
+  return c;
+}
+function sanitizeChars(list) { return arr(list).map(sanitizeChar).filter(Boolean); }
+function loadStored(key, fallback) {
+  let raw = null;
+  try { raw = localStorage.getItem(key); } catch (e) { return fallback; }
+  if (raw == null) return fallback;
+  try { return JSON.parse(raw); }
+  catch (e) {
+    // Não apaga o dado corrompido: guarda uma cópia bruta para recuperação manual.
+    try { localStorage.setItem(key + '-corrompido', raw); } catch (_) {}
+    setTimeout(() => showStorageWarning('Encontrei dados salvos ilegíveis e comecei com uma lista vazia. Uma cópia bruta foi guardada neste navegador; se tinha personagens, importe seu backup.'), 0);
+    return fallback;
+  }
+}
+let chars = sanitizeChars(loadStored(KEY, []));
+let diceHistory = arr(loadStored(HKEY, [])).filter(x => typeof x === 'string').slice(0, 50);
 let advMode = 'normal';
 let editingId = null, sheetTab = 'ficha', currentId = null, createMode = 'guided';
 let draftAttrs = { for: 15, des: 14, con: 13, int: 12, sab: 10, car: 8 };
@@ -30,8 +94,89 @@ const RACE_RESIST = { tiefling: ['Fogo'], aasimar: ['Necrótico', 'Radiante'], y
 const CLASS_ICON = {};
 DATA.classes.forEach(c => CLASS_ICON[c.id] = c.icon);
 
-function save() { localStorage.setItem(KEY, JSON.stringify(chars)); }
-function saveHistory() { localStorage.setItem(HKEY, JSON.stringify(diceHistory.slice(0, 50))); }
+function save() { const clean = chars.map(c => { const x = { ...c }; delete x._autoFilled; return x; }); const ok = storageSet(KEY, JSON.stringify(clean)); if (ok) hideStorageWarning(); return ok; }
+function saveHistory() { diceHistory = diceHistory.slice(0, 50); return storageSet(HKEY, JSON.stringify(diceHistory)); }
+
+/* ---------- backup: exportar / importar (JSON) ---------- */
+function exportBackup() {
+  const data = { app: 'dnd-creator', tipo: 'backup-personagens', versao: 1, exportadoEm: new Date().toISOString(), characters: chars.map(c => { const x = { ...c }; delete x._autoFilled; return x; }), diceHistory };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'dnd-creator-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  const st = document.getElementById('backup-status'); if (st) st.textContent = 'Backup exportado com ' + chars.length + ' personagem(ns). Guarde esse arquivo: ele é a sua cópia para outro aparelho/navegador.';
+}
+function importBackup(input) {
+  const f = input.files && input.files[0]; input.value = ''; if (!f) return;
+  const r = new FileReader();
+  r.onerror = () => alert('Não consegui ler esse arquivo.');
+  r.onload = () => {
+    let data; try { data = JSON.parse(String(r.result)); } catch (e) { alert('Arquivo inválido: não é um backup JSON do D&D Creator.'); return; }
+    const list = Array.isArray(data) ? data : (data && (data.characters || data.personagens || data.chars));
+    if (!Array.isArray(list)) { alert('Arquivo inválido: não encontrei a lista de personagens nesse backup. Nada foi alterado.'); return; }
+    const imported = sanitizeChars(list);
+    if (!imported.length && list.length) { alert('Arquivo inválido: nenhum personagem válido nesse backup. Nada foi alterado.'); return; }
+    if (!confirm('Importar ' + imported.length + ' personagem(ns) deste backup?\n\nVocê tem ' + chars.length + ' personagem(ns) salvos neste navegador.')) return;
+    const replace = chars.length === 0 || confirm('OK = SUBSTITUIR os personagens atuais pelos do backup.\nCancelar = MESCLAR (manter os atuais e acrescentar os do backup).');
+    if (replace) { chars = imported; }
+    else { const ids = new Set(chars.map(c => c.id)); imported.forEach(c => { if (ids.has(c.id)) c.id = 'c' + Date.now().toString(36) + Math.floor(Math.random() * 9999); chars.push(c); }); }
+    if (data && Array.isArray(data.diceHistory)) { diceHistory = data.diceHistory.filter(x => typeof x === 'string').slice(0, 50); saveHistory(); }
+    if (!save()) { alert('Importei na tela, mas não consegui salvar neste navegador (espaço cheio?). Veja o aviso no topo.'); }
+    currentId = null; showList();
+    const st = document.getElementById('backup-status'); if (st) st.textContent = 'Backup importado: agora são ' + chars.length + ' personagem(ns) salvos neste navegador.';
+  };
+  r.readAsText(f);
+}
+
+/* ---------- rascunho de criação/edição (não perde ao fechar) ---------- */
+function readDrafts() { const d = loadStored(DRAFT_KEY, {}); return (d && typeof d === 'object' && !Array.isArray(d)) ? d : {}; }
+function writeDrafts(d) { return storageSet(DRAFT_KEY, JSON.stringify(d)); }
+function fieldVal(id) { const el = document.getElementById(id); return el ? el.value : ''; }
+function saveCreateDraft() {
+  if (!document.getElementById('f-name')) return;
+  const drafts = readDrafts();
+  drafts.create = { mode: createMode, name: fieldVal('f-name'), raceId: fieldVal('f-race'), originId: fieldVal('f-origin'), backgroundId: fieldVal('f-bg'), alignment: fieldVal('f-align'), classId: fieldVal('f-class'), subclass: fieldVal('f-subclass'), story: fieldVal('f-story'), attrs: { ...draftAttrs } };
+  writeDrafts(drafts);
+}
+function restoreCreateDraft() {
+  const dr = readDrafts().create; if (!dr) return false;
+  const set = (id, v) => { const el = document.getElementById(id); if (el && v != null && v !== '') el.value = v; };
+  set('f-name', dr.name); set('f-race', dr.raceId); set('f-origin', dr.originId); set('f-bg', dr.backgroundId); set('f-align', dr.alignment); set('f-class', dr.classId);
+  refreshSubclasses(); set('f-subclass', dr.subclass); set('f-story', dr.story);
+  if (dr.attrs) DATA.abilityKeys.forEach(k => draftAttrs[k] = Math.round(num(dr.attrs[k], draftAttrs[k], 3, 20)));
+  renderAttrInputs(); updateGuides(); updatePortraitPreview();
+  const note = document.getElementById('create-mode-note');
+  if (note && (dr.name || dr.story)) note.innerHTML += '<p class="small">↩️ Rascunho recuperado deste navegador — continue de onde parou, ou cancele para descartar.</p>';
+  return true;
+}
+function clearCreateDraft() { const drafts = readDrafts(); delete drafts.create; writeDrafts(drafts); }
+function saveEditDraft() {
+  if (!editingId || !document.getElementById('e-name')) return;
+  const drafts = readDrafts();
+  const attrs = {}; DATA.abilityKeys.forEach(k => attrs[k] = fieldVal('e-attr-' + k));
+  drafts.edit = { id: editingId, name: fieldVal('e-name'), raceId: fieldVal('e-race'), originId: fieldVal('e-origin'), classId: fieldVal('e-class'), subclass: fieldVal('e-subclass'), backgroundId: fieldVal('e-bg'), alignment: fieldVal('e-align'), story: fieldVal('e-story'), attrs };
+  writeDrafts(drafts);
+}
+function restoreEditDraft(id) {
+  const dr = readDrafts().edit; if (!dr || dr.id !== id) return;
+  const set = (elId, v) => { const el = document.getElementById(elId); if (el && v != null && v !== '') el.value = v; };
+  set('e-name', dr.name); set('e-race', dr.raceId); set('e-origin', dr.originId); set('e-class', dr.classId);
+  const cls = findClass(fieldVal('e-class')); const sel = document.getElementById('e-subclass');
+  if (sel) sel.innerHTML = cls.subclasses.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
+  set('e-subclass', dr.subclass); set('e-bg', dr.backgroundId); set('e-align', dr.alignment); set('e-story', dr.story);
+  if (dr.attrs) DATA.abilityKeys.forEach(k => set('e-attr-' + k, dr.attrs[k]));
+}
+function clearEditDraft() { const drafts = readDrafts(); delete drafts.edit; writeDrafts(drafts); }
+document.addEventListener('input', e => { const id = e.target && e.target.id || ''; if (id.startsWith('f-')) saveCreateDraft(); else if (id.startsWith('e-')) saveEditDraft(); });
+document.addEventListener('change', e => { const id = e.target && e.target.id || ''; if (id.startsWith('f-')) saveCreateDraft(); else if (id.startsWith('e-') && id !== 'e-image-file') saveEditDraft(); });
+window.addEventListener('beforeunload', () => { save(); saveHistory(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { save(); saveHistory(); } });
+window.addEventListener('storage', e => {
+  if (e.key === KEY) { chars = sanitizeChars(loadStored(KEY, [])); if (currentId && getChar(currentId)) renderSheet(); else renderList(); }
+  if (e.key === HKEY) { diceHistory = arr(loadStored(HKEY, [])).filter(x => typeof x === 'string').slice(0, 50); renderHistory(); }
+});
 function findRace(id) { return DATA.races.find(r => r.id === id) || DATA.races[0]; }
 function findClass(id) { return DATA.classes.find(c => c.id === id) || DATA.classes[0]; }
 function findBg(id) { return DATA.backgrounds.find(b => b.id === id) || DATA.backgrounds[0]; }
@@ -169,7 +314,7 @@ function buildImagePrompt(c, lang) {
 function show(id) { ['view-list', 'view-create-choice', 'view-create', 'view-edit', 'view-library', 'view-sheet', 'view-prompt'].forEach(v => { const el = document.getElementById(v); if (el) el.classList.toggle('hidden', v !== id); }); }
 function showList() { currentId = null; show('view-list'); renderList(); }
 function showCreateChoice() { show('view-create-choice'); }
-function showCreate(mode) { editingId = null; createMode = mode || 'guided'; show('view-create'); $('#create-title').textContent = createMode === 'direct' ? 'Criar personagem' : 'Criar meu primeiro personagem'; $('#create-mode-note').innerHTML = createMode === 'direct' ? '<p class="small">Modo direto: sem explicações de iniciante, só os campos e os dados.</p>' : '<p class="guide"><b>Novo no D&amp;D? Comece por aqui.</b> Cada escolha abaixo tem um cartão explicando o que é, o que você ganha e como é jogar.</p>'; gotoStep(1); updatePortraitPreview(); }
+function showCreate(mode) { editingId = null; createMode = mode || 'guided'; show('view-create'); $('#create-title').textContent = createMode === 'direct' ? 'Criar personagem' : 'Criar meu primeiro personagem'; $('#create-mode-note').innerHTML = createMode === 'direct' ? '<p class="small">Modo direto: sem explicações de iniciante, só os campos e os dados.</p>' : '<p class="guide"><b>Novo no D&amp;D? Comece por aqui.</b> Cada escolha abaixo tem um cartão explicando o que é, o que você ganha e como é jogar.</p>'; gotoStep(1); restoreCreateDraft(); updatePortraitPreview(); }
 
 /* ---------- lista ---------- */
 function renderList() {
@@ -232,15 +377,15 @@ function gotoStep(n) {
 }
 function draftChar() { return { name: $('#f-name').value.trim(), raceId: $('#f-race').value, originId: $('#f-origin').value, backgroundId: $('#f-bg').value, alignment: $('#f-align').value, classId: $('#f-class').value, subclass: $('#f-subclass').value, level: 1 }; }
 function updatePortraitPreview() { const el = $('#portrait-preview'); if (el) el.innerHTML = portraitHTML(draftChar()); }
-function suggestName() { $('#f-name').value = pick(findRace($('#f-race').value).names); updatePortraitPreview(); }
-function suggestHook() { $('#f-story').value = pick(DATA.storyHooks); }
+function suggestName() { $('#f-name').value = pick(findRace($('#f-race').value).names); updatePortraitPreview(); saveCreateDraft(); }
+function suggestHook() { $('#f-story').value = pick(DATA.storyHooks); saveCreateDraft(); }
 function renderAttrInputs() {
   $('#attr-inputs').innerHTML = DATA.abilityKeys.map((k, i) => `<div class="attr"><b>${DATA.abilities[i]}</b><div class="mod" id="mod-${k}">${modStr(draftAttrs[k])}</div><input type="number" min="3" max="20" value="${draftAttrs[k]}" onchange="setAttr('${k}',this.value)"><button class="btn ghost rollbtn" onclick="rollOneAttr('${k}')">🎲 4d6</button></div>`).join('');
 }
-function setAttr(k, v) { draftAttrs[k] = Math.max(3, Math.min(20, parseInt(v) || 10)); renderAttrInputs(); }
-function rollOneAttr(k) { draftAttrs[k] = roll4d6(); renderAttrInputs(); }
-function applyStandardArray() { const vals = [15, 14, 13, 12, 10, 8]; const order = PRIMARY[$('#f-class').value] || ['for', 'des']; const keys = [...order, ...DATA.abilityKeys.filter(k => !order.includes(k))]; keys.forEach((k, i) => draftAttrs[k] = vals[i]); renderAttrInputs(); }
-function rollAttributes() { const rolls = [roll4d6(), roll4d6(), roll4d6(), roll4d6(), roll4d6(), roll4d6()].sort((a, b) => b - a); const order = PRIMARY[$('#f-class').value] || ['for', 'des']; const keys = [...order, ...DATA.abilityKeys.filter(k => !order.includes(k))]; keys.forEach((k, i) => draftAttrs[k] = rolls[i]); renderAttrInputs(); }
+function setAttr(k, v) { draftAttrs[k] = Math.max(3, Math.min(20, parseInt(v) || 10)); renderAttrInputs();  saveCreateDraft(); }
+function rollOneAttr(k) { draftAttrs[k] = roll4d6(); renderAttrInputs();  saveCreateDraft(); }
+function applyStandardArray() { const vals = [15, 14, 13, 12, 10, 8]; const order = PRIMARY[$('#f-class').value] || ['for', 'des']; const keys = [...order, ...DATA.abilityKeys.filter(k => !order.includes(k))]; keys.forEach((k, i) => draftAttrs[k] = vals[i]); renderAttrInputs(); saveCreateDraft(); }
+function rollAttributes() { const rolls = [roll4d6(), roll4d6(), roll4d6(), roll4d6(), roll4d6(), roll4d6()].sort((a, b) => b - a); const order = PRIMARY[$('#f-class').value] || ['for', 'des']; const keys = [...order, ...DATA.abilityKeys.filter(k => !order.includes(k))]; keys.forEach((k, i) => draftAttrs[k] = rolls[i]); renderAttrInputs(); saveCreateDraft(); }
 function pickSkillsForClass(classId) { const pool = { barbaro: ['Atletismo', 'Intimidação', 'Percepção'], bardo: ['Atuação', 'Persuasão', 'Acrobacia'], bruxo: ['Arcana', 'Enganação', 'Intimidação'], clerigo: ['Religião', 'Medicina', 'Intuição'], druida: ['Natureza', 'Sobrevivência', 'Medicina'], feiticeiro: ['Arcana', 'Enganação', 'Intimidação'], guerreiro: ['Atletismo', 'Intimidação', 'Percepção'], ladino: ['Furtividade', 'Acrobacia', 'Prestidigitação'], mago: ['Arcana', 'História', 'Investigação'], monge: ['Acrobacia', 'Furtividade', 'Religião'], paladino: ['Intimidação', 'Religião', 'Persuasão'], patrulheiro: ['Percepção', 'Sobrevivência', 'Furtividade'], artifice: ['Arcana', 'Investigação', 'História'] }; return (pool[classId] || ['Percepção', 'Atletismo']).slice(0, 2); }
 function buildCharacter(base) {
   const cls = findClass(base.classId); const conMod = mod(base.attrs.con);
@@ -256,7 +401,7 @@ function buildCharacter(base) {
 function saveCharacter() {
   const base = draftChar(); if (!base.name) { alert('Dê um nome ao personagem — ou use “Sugerir nome pela raça”.'); return; }
   base.attrs = { ...draftAttrs }; base.story = $('#f-story').value.trim();
-  chars.push(buildCharacter(base)); save(); showList();
+  chars.push(buildCharacter(base)); if (save()) clearCreateDraft(); showList();
 }
 function deleteChar(id) { if (confirm('Excluir este personagem?')) { chars = chars.filter(c => c.id !== id); save(); renderList(); if (currentId === id) showList(); } }
 function duplicateChar(id) { const c = chars.find(x => x.id === id); if (!c) return; const copy = JSON.parse(JSON.stringify(c)); copy.id = 'c' + Date.now().toString(36); copy.name = c.name + ' (cópia)'; chars.push(copy); save(); renderList(); }
@@ -269,7 +414,7 @@ function randomCharacter() {
   $('#f-name').value = pick(race.names); $('#f-race').value = race.id; $('#f-origin').value = pick(DATA.origins).id;
   $('#f-bg').value = pick(DATA.backgrounds).id; $('#f-align').value = pick(DATA.alignments).id; $('#f-class').value = cls.id;
   refreshSubclasses(); $('#f-subclass').value = sub.name; $('#f-story').value = pick(DATA.storyHooks);
-  renderAttrInputs(); updateGuides(); gotoStep(3); updatePortraitPreview();
+  renderAttrInputs(); updateGuides(); saveCreateDraft(); gotoStep(3); updatePortraitPreview();
   alert(`Herói sorteado: ${$('#f-name').value}, ${race.name} ${cls.name} (${sub.name})! Revise e toque em “Salvar personagem”.`);
 }
 
@@ -284,23 +429,46 @@ function editChar(id) {
   document.getElementById('e-class').onchange = () => { const cl = findClass($('#e-class').value); $('#e-subclass').innerHTML = cl.subclasses.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join(''); };
   $('#e-name').value = c.name; $('#e-story').value = c.story || '';
   $('#edit-attr-inputs').innerHTML = DATA.abilityKeys.map((k, i) => `<div class="attr"><b>${DATA.abilities[i]}</b><div class="mod">${modStr(c.attrs[k])}</div><input type="number" min="3" max="20" value="${c.attrs[k]}" id="e-attr-${k}"></div>`).join('');
-  $('#edit-portrait-preview').innerHTML = portraitHTML(c);
+  $('#edit-portrait-preview').innerHTML = portraitHTML(c); restoreEditDraft(id);
 }
 function saveEdit() {
   const c = chars.find(x => x.id === editingId); if (!c) return;
   c.name = $('#e-name').value.trim() || c.name; c.raceId = $('#e-race').value; c.originId = $('#e-origin').value;
   c.classId = $('#e-class').value; c.subclass = $('#e-subclass').value; c.backgroundId = $('#e-bg').value; c.alignment = $('#e-align').value;
   DATA.abilityKeys.forEach(k => { const v = parseInt(document.getElementById('e-attr-' + k).value, 10); if (!isNaN(v)) c.attrs[k] = Math.max(3, Math.min(20, v)); });
-  c.story = $('#e-story').value; save(); editingId = null; openSheet(c.id);
+  c.story = $('#e-story').value; if (save()) clearEditDraft(); editingId = null; openSheet(c.id);
 }
-function cancelEdit() { editingId = null; if (currentId) openSheet(currentId); else showList(); }
+function cancelEdit() { clearEditDraft(); editingId = null; if (currentId) openSheet(currentId); else showList(); }
 function uploadCustomImage(input) {
-  const f = input.files && input.files[0]; if (!f) return;
+  const f = input.files && input.files[0]; input.value = ''; if (!f) return;
   if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { alert('Envie um arquivo JPG, PNG ou WebP.'); return; }
-  if (f.size > 1500000) { alert('Imagem muito grande (máx. ~1,5 MB, para caber no armazenamento do navegador).'); return; }
-  const r = new FileReader();
-  r.onload = () => { const c = chars.find(x => x.id === editingId); if (c) { c.image = r.result; save(); $('#edit-portrait-preview').innerHTML = portraitHTML(c); } };
-  r.readAsDataURL(f);
+  if (f.size > 20000000) { alert('Imagem muito grande (máx. 20 MB). Escolha uma foto menor.'); return; }
+  const url = URL.createObjectURL(f);
+  const img = new Image();
+  img.onerror = () => { URL.revokeObjectURL(url); alert('Não consegui ler essa imagem. Tente outro arquivo JPG, PNG ou WebP.'); };
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    // Reduz/comprime antes de salvar: foto de celular em tamanho cheio estoura
+    // o espaço do navegador (~5 MB por site) e derruba o salvamento.
+    let maxDim = 800, quality = 0.82, dataUrl = '';
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      dataUrl = canvas.toDataURL('image/jpeg', quality);
+      if (dataUrl.length <= 450000) break;
+      maxDim = Math.round(maxDim * 0.75); quality = Math.max(0.55, quality - 0.1);
+    }
+    const c = chars.find(x => x.id === editingId); if (!c) return;
+    const previous = c.image; c.image = dataUrl;
+    if (!save()) { c.image = previous; alert('A imagem foi reduzida, mas ainda não coube no espaço deste navegador. Exporte um backup e remova imagens/personagens antigos, depois tente de novo.'); }
+    const prev = document.getElementById('edit-portrait-preview'); if (prev) prev.innerHTML = portraitHTML(c);
+  };
+  img.src = url;
 }
 function removeCustomImage() { const c = chars.find(x => x.id === editingId); if (c) { c.image = null; save(); $('#edit-portrait-preview').innerHTML = portraitHTML(c); } }
 
@@ -477,7 +645,8 @@ function renderSheet() {
   } else if (sheetTab === 'mochila') {
     const maxLoad = der.carry;
     body = `<div class="hud"><h2>🎒 Mochila</h2>
-      <p><b>Moedas:</b> <span class="coin">🪙 ${c.coins.ouro} ouro</span> <span class="coin">🥈 ${c.coins.prata} prata</span> <span class="coin">🥉 ${c.coins.cobre} cobre</span></p>
+      <p><b>Moedas</b> <span class="small">(toque em − / ＋, salva sozinho)</span>:</p>
+      ${[['ouro','🪙 ouro'],['prata','🥈 prata'],['cobre','🥉 cobre']].map(([k,l]) => `<p><span class="coin">${l}: <b>${c.coins[k]}</b></span> <button class="btn ghost small" onclick="changeCoin('${currentId}','${k}',-1)">−1</button> <button class="btn ghost small" onclick="changeCoin('${currentId}','${k}',1)">＋1</button> <button class="btn ghost small" onclick="changeCoin('${currentId}','${k}',10)">＋10</button></p>`).join('')}
       <p><b>Carga:</b> ${der.weight.toFixed(1)} kg / ${maxLoad.toFixed(0)} kg ${der.weight > maxLoad ? '⚠️ <b>sobrecarregado!</b>' : ''}</p>
       <div class="hpbar seg">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < Math.round(10 * der.weight / Math.max(1, maxLoad)) ? (der.weight > maxLoad ? 'var(--red)' : 'var(--gold)') : '#e8d9b5'}"></i>`).join('')}</div>
       <p class="small">Sintonização: ${der.attunedCount} / 3 itens mágicos</p>
@@ -556,6 +725,8 @@ function castSpell(id, i) {
   if (obj.conc) c.concentrating = nm;
   save(); renderSheet();
 }
+function resetSlots(id) { const c = getChar(id); if (!c) return; c.slots.used = 0; save(); renderSheet(); }
+function changeCoin(id, kind, delta) { const c = getChar(id); if (!c || !c.coins) return; c.coins[kind] = Math.max(0, (c.coins[kind] || 0) + delta); save(); renderSheet(); }
 function endConcentration(id) { const c = getChar(id); if (c.concentrating) { c.activeSpells = (c.activeSpells || []).filter(x => x !== c.concentrating); c.concentrating = null; } save(); renderSheet(); }
 function rollConcentration(id) { const c = getChar(id); if (!c.concentrating) return; const der = computeDerived(c); const r = d20Roll(der, 'save'); const total = r.total + der.saves.con; const dc = 10; const ok = total >= dc; if (!ok) { c.activeSpells = (c.activeSpells || []).filter(x => x !== c.concentrating); c.concentrating = null; } save(); renderSheet(); alert(`Concentração (${c.concentrating || 'encerrada'}): ${total} contra CD ${dc} — ${ok ? 'você manteve!' : 'concentração quebrada.'}`); }
 function toggleCondition(id, cid) { const c = getChar(id); c.conditions = c.conditions || []; c.conditions = c.conditions.includes(cid) ? c.conditions.filter(x => x !== cid) : [...c.conditions, cid]; save(); renderSheet(); }
@@ -572,7 +743,7 @@ function removeManualEffect(id, i) { const c = getChar(id); c.manualEffects.spli
 function toggleItemEquip(id, i) { const c = getChar(id); const it = c.items[i]; it.equipped = it.equipped === false ? true : false; if (it.equipped && it.name === 'Escudo') it.equipped = true; save(); renderSheet(); }
 function toggleItemAttune(id, i) { const c = getChar(id); const it = c.items[i]; it.attuned = !it.attuned; if (it.attuned) it.equipped = true; save(); renderSheet(); }
 function removeItem(id, i) { const c = getChar(id); c.items.splice(i, 1); save(); renderSheet(); }
-function saveNotes(id, v) { const c = getChar(id); c.story = v; save(); const s = document.getElementById('notes-status'); if (s) s.textContent = 'Salvando...'; setTimeout(() => { const s2 = document.getElementById('notes-status'); if (s2) s2.textContent = 'Salvo no navegador.'; }, 400); }
+function saveNotes(id, v) { const c = getChar(id); if (!c) return; c.story = v; const ok = save(); const s = document.getElementById('notes-status'); if (s) s.textContent = ok ? 'Salvo neste navegador.' : '⚠️ Não consegui salvar — veja o aviso no topo e exporte um backup.'; }
 
 /* ---------- dados ---------- */
 function rollD20() { if (advMode === 'normal') return { total: d(20), label: '' }; const a = d(20), b = d(20); return advMode === 'vantagem' ? { total: Math.max(a, b), label: `vantagem (${a}, ${b})` } : { total: Math.min(a, b), label: `desvantagem (${a}, ${b})` }; }

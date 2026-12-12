@@ -19,7 +19,18 @@ python3 -m http.server 8000
 # depois abra http://localhost:8000
 ```
 
-Funciona no celular e no computador, **offline**. Os personagens ficam salvos no navegador (`localStorage`, chave `dnd-creator-chars-v1`).
+Funciona no celular e no computador, **offline** depois de carregado.
+
+## 💾 Salvamento local (importante — leia antes de publicar na Vercel)
+
+Não há banco de dados, conta nem servidor guardando personagens. A Vercel só entrega os arquivos do site; **cada usuário salva os próprios dados no próprio aparelho**:
+
+- Os personagens ficam no `localStorage` **deste navegador, neste aparelho, neste endereço (origem) do site** — por exemplo, o domínio da Vercel em que a pessoa abriu o link. Abrir por outro endereço/domínio, outro navegador ou outro aparelho é um salvamento separado, começando vazio. **Não sincroniza** entre aparelhos.
+- Limpar os dados do navegador (ou desinstalar/trocar de aparelho) **apaga** os personagens daquele navegador.
+- O espaço local é limitado (em geral ~5 MB por site). Por isso a imagem enviada é **reduzida/comprimida automaticamente** antes de salvar (máx. ~800 px, JPEG) e, se o espaço encher, o app mostra um aviso visível em vez de quebrar — exporte o backup e remova imagens/personagens antigos.
+- **Backup é a forma de guardar e transferir**: na tela inicial, “Exportar backup (JSON)” baixa um arquivo com todos os personagens (e o histórico de dados); “Importar backup” lê esse arquivo em outro aparelho/navegador, com confirmação e opção de substituir ou mesclar. Faça isso de vez em quando e antes de trocar de aparelho.
+- Tudo salva sozinho a cada alteração (PV, itens, magias, moedas, condições, notas, imagem, histórico de dados). Um rascunho de criação/edição não salvo também fica guardado neste navegador e é recuperado ao reabrir a criação/edição; cancelar descarta o rascunho.
+- Chaves usadas (compatíveis com quem já usava): `dnd-creator-chars-v1` (personagens), `dnd-creator-dice-history-v1` (histórico) e `dnd-creator-draft-v1` (rascunho). Dados ilegíveis/corrompidos não são apagados de cara: uma cópia bruta fica guardada com o sufixo `-corrompido` para recuperação manual.
 
 ## O que ele faz
 
@@ -54,7 +65,7 @@ Funciona no celular e no computador, **offline**. Os personagens ficam salvos no
 
 ### Imagem — novo esquema
 - **“Gerar imagem” não gera nada dentro do app**: só mostra um **prompt já estruturado** (em inglês, recomendado, ou português) para copiar e gerar a imagem onde o jogador quiser.
-- **Trocar a imagem só na edição do personagem**: enviar JPG, PNG ou WebP (até ~1,5 MB), ou remover para voltar à ilustração da classe.
+- **Trocar a imagem só na edição do personagem**: enviar JPG, PNG ou WebP (reduzida/comprimida automaticamente antes de salvar), ou remover para voltar à ilustração da classe.
 
 ### Biblioteca SRD (local, offline)
 - **319 magias, 237 equipamentos e 362 itens mágicos existem no SRD 5.1.** Esta cópia inclui um **subconjunto representativo e completo em PT-BR, embutido no app**: **59 magias, 49 equipamentos e 40 itens mágicos** (148 entradas), todos com descrição completa, em `data.js` (`CATALOG`). Busca, filtros e descrições funcionam localmente, sem internet e sem servidor.
@@ -125,11 +136,10 @@ Os valores derivados (CA, PV máximo, modificadores, perícias, iniciativa, carg
 - **Sem geração de imagem**: o botão “Gerar imagem” só entrega o prompt; a imagem é gerada fora do app e enviada na edição. Sem imagem enviada, o retrato é um emblema estilizado em CSS (ícone da classe + clima por tendência), não um retrato gerado por imagem.
 - **Biblioteca SRD parcial**: 59 magias, 49 equipamentos e 40 itens mágicos incluídos (o SRD completo tem 319 / 237 / 362). O restante pode ser cadastrado manualmente dentro da Biblioteca.
 - **Motor de regras com efeitos conhecidos mapeados**: magias e itens fora do catálogo embutido caem no efeito manual ligado ao item ou magia.
-- **Sem exportar/importar JSON** (ainda — está no roadmap).
 
 ## Roadmap
 
-- [ ] Exportar/importar personagens em JSON
+- [x] Exportar/importar personagens em JSON (backup na tela inicial)
 - [ ] Ampliar a Biblioteca SRD embutida até os 319 / 237 / 362
 - [ ] Fichas de NPC e monstros rápidos para o mestre
 - [ ] Modo mesa: compartilhar a party por link

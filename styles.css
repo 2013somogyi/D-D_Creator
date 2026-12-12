@@ -104,3 +104,7 @@ details summary{cursor:pointer;font-weight:bold;color:var(--crimson);min-height:
 footer{color:#d8c49a;text-align:center;padding:18px;font-size:.85rem}
 .hidden{display:none!important}
 @media(min-width:640px){.chargrid{grid-template-columns:1fr 1fr}.attrgrid{grid-template-columns:repeat(6,1fr)}.skillgrid{grid-template-columns:repeat(3,1fr)}header.app h1{font-size:2.2rem}}
+
+/* aviso de salvamento local */
+.storage-warning{background:#7a1f1f;color:#fff;border:2px solid #ffb3b3;border-radius:12px;padding:14px 16px;margin:12px;line-height:1.45}
+.storage-warning.hidden{display:none}

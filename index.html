@@ -14,11 +14,12 @@
 </header>
 
 <main>
+  <div id="storage-warning" class="storage-warning hidden" role="alert"></div>
   <!-- LISTA / PARTY — tela inicial: só Criar personagem e Biblioteca -->
   <section id="view-list">
     <div class="card">
       <h2>Sua party</h2>
-      <p class="muted">Os personagens ficam salvos neste navegador (localStorage). Toque num cartão para abrir a ficha.</p>
+      <p class="muted">Os personagens ficam salvos <b>neste navegador, neste aparelho</b>, neste endereço do site. Toque num cartão para abrir a ficha.</p>
       <div class="btnrow">
         <button class="btn block" onclick="showCreateChoice()">＋ Criar personagem</button>
         <button class="btn gold block" onclick="openLibrary(null,'home')">📖 Biblioteca</button>
@@ -27,6 +28,18 @@
       <div id="party-empty" class="guide hidden">Nenhum personagem ainda. Crie o primeiro!</div>
     </div>
     <div id="party-list" class="chargrid"></div>
+
+    <div class="card">
+      <h2>💾 Seus dados e backup</h2>
+      <p>Tudo fica salvo <b>neste navegador e neste aparelho</b>, no endereço em que você abriu o site (por exemplo, o link da Vercel). Não há conta, servidor nem banco de dados: <b>não sincroniza</b> com outro celular, computador ou navegador, e abrir por outro endereço é como começar do zero.</p>
+      <p class="small">Se você limpar os dados do navegador, trocar de aparelho ou de navegador, os personagens somem daqui. Por isso, exporte um backup de vez em quando — é esse arquivo que guarda e transfere seus personagens.</p>
+      <div class="btnrow">
+        <button class="btn gold" onclick="exportBackup()">⬇ Exportar backup (JSON)</button>
+        <button class="btn ghost" onclick="document.getElementById('backup-file').click()">⬆ Importar backup</button>
+      </div>
+      <input type="file" id="backup-file" accept="application/json,.json" style="display:none" onchange="importBackup(this)">
+      <p class="small" id="backup-status"></p>
+    </div>
 
     <div class="card">
       <h2>🎲 Rolador de dados</h2>
@@ -120,7 +133,7 @@
           <button class="btn ghost" onclick="gotoStep(2)">← Voltar</button>
           <button class="btn gold" onclick="randomCharacter()">🎲 Criar personagem aleatório</button>
           <button class="btn" onclick="saveCharacter()">💾 Salvar personagem</button>
-          <button class="btn ghost" onclick="showList()">Cancelar</button>
+          <button class="btn ghost" onclick="clearCreateDraft();showList()">Cancelar</button>
         </div>
       </div>
     </div>
@@ -149,7 +162,7 @@
         <button class="btn ghost small" onclick="removeCustomImage()">Remover imagem</button>
       </div>
       <input type="file" id="e-image-file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadCustomImage(this)">
-      <p class="small">“Gerar imagem” só mostra um prompt já estruturado para você copiar e gerar a imagem onde quiser (em inglês, recomendado, ou português). “Trocar imagem” envia um arquivo JPG, PNG ou WebP. A imagem aparece na aba Ficha e no cartão da party.</p>
+      <p class="small">“Gerar imagem” só mostra um prompt já estruturado para você copiar e gerar a imagem onde quiser (em inglês, recomendado, ou português). “Trocar imagem” envia um arquivo JPG, PNG ou WebP. A imagem é reduzida automaticamente antes de salvar (para caber no espaço do navegador) e aparece na aba Ficha e no cartão da party.</p>
       <label for="e-story">História / notas</label>
       <textarea id="e-story"></textarea>
       <div class="btnrow">
@@ -219,7 +232,7 @@
   </section>
 </main>
 
-<footer>D&amp;D Creator — projeto portátil, sem build. Dados salvos no seu navegador.</footer>
+<footer>D&amp;D Creator — projeto portátil, sem build. Dados salvos só neste navegador/aparelho, neste endereço; exporte um backup para guardar ou transferir.</footer>
 <script src="data.js"></script>
 <script src="app.js"></script>
 </body>
